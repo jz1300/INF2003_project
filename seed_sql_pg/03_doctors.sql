@@ -1,0 +1,21 @@
+-- doctors: 20 rows
+INSERT INTO doctors (doctor_id, doctor_name, department, contact) VALUES (1, 'Tonya Gonzalez', 'Cardiology', '+6595662438');
+INSERT INTO doctors (doctor_id, doctor_name, department, contact) VALUES (2, 'Brandon Walters', 'Pediatrics', '+6574119859');
+INSERT INTO doctors (doctor_id, doctor_name, department, contact) VALUES (3, 'Justin Ayala', 'General Surgery', '+6503239592');
+INSERT INTO doctors (doctor_id, doctor_name, department, contact) VALUES (4, 'Katie Hall', 'General Surgery', '+6567945926');
+INSERT INTO doctors (doctor_id, doctor_name, department, contact) VALUES (5, 'Savannah Tanner', 'Orthopedics', '+6554852597');
+INSERT INTO doctors (doctor_id, doctor_name, department, contact) VALUES (6, 'Jordan Weaver', 'Neurology', '+6565450061');
+INSERT INTO doctors (doctor_id, doctor_name, department, contact) VALUES (7, 'Todd Pugh', 'Orthopedics', '+6544729977');
+INSERT INTO doctors (doctor_id, doctor_name, department, contact) VALUES (8, 'Keith Rodriguez', 'Neurology', '+6576519567');
+INSERT INTO doctors (doctor_id, doctor_name, department, contact) VALUES (9, 'Faith Simmons', 'Pediatrics', '+6534878179');
+INSERT INTO doctors (doctor_id, doctor_name, department, contact) VALUES (10, 'Anthony Schmidt', 'Neurology', '+6547615849');
+INSERT INTO doctors (doctor_id, doctor_name, department, contact) VALUES (11, 'Elaine Whitaker', 'Cardiology', '+6564990479');
+INSERT INTO doctors (doctor_id, doctor_name, department, contact) VALUES (12, 'Robert Johnson', 'Radiology', '+6591969376');
+INSERT INTO doctors (doctor_id, doctor_name, department, contact) VALUES (13, 'Sara Snow', 'General Surgery', '+6560299439');
+INSERT INTO doctors (doctor_id, doctor_name, department, contact) VALUES (14, 'Susan Odonnell', 'Radiology', '+6592301576');
+INSERT INTO doctors (doctor_id, doctor_name, department, contact) VALUES (15, 'Andrea Meyer', 'Neurology', '+6539243886');
+INSERT INTO doctors (doctor_id, doctor_name, department, contact) VALUES (16, 'Christina Williams', 'Radiology', '+6520533788');
+INSERT INTO doctors (doctor_id, doctor_name, department, contact) VALUES (17, 'Lauren Newman', 'Cardiology', '+6550565235');
+INSERT INTO doctors (doctor_id, doctor_name, department, contact) VALUES (18, 'Michelle Clark', 'General Surgery', '+6594285747');
+INSERT INTO doctors (doctor_id, doctor_name, department, contact) VALUES (19, 'Melanie Hernandez', 'Internal Medicine', '+6569447816');
+INSERT INTO doctors (doctor_id, doctor_name, department, contact) VALUES (20, 'John Newman', 'Neurology', '+6503683185');
