@@ -1,0 +1,63 @@
+/* Shared by every form: field layout, inputs, radio choices, action row. */
+
+.form { display: grid; gap: 20px; }
+
+.fieldset { border: 0; margin: 0; padding: 0; min-width: 0; display: grid; gap: 16px; }
+
+.title { font-size: 16px; font-weight: 650; margin: 0 0 4px; }
+
+/* Two columns on wide screens, one on narrow */
+.grid { display: grid; gap: 16px; align-items: start; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+.full { grid-column: 1 / -1; }
+
+.field { display: grid; gap: 6px; align-content: start; min-width: 0; }
+.label { font-size: 13px; font-weight: 600; color: var(--text-2); }
+.hint { font-size: 12px; color: var(--muted); }
+
+.field input:not([type='checkbox']):not([type='radio']),
+.field select,
+.field textarea,
+.control {
+  width: 100%;
+  height: 38px;
+  padding: 8px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  transition: border-color 120ms, box-shadow 120ms;
+}
+.field textarea { height: auto; min-height: 84px; resize: vertical; }
+.field input:focus, .field select:focus, .field textarea:focus, .control:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+.field input[readonly] { background: var(--surface-2); color: var(--muted); }
+
+/* HTML5 validation feedback, only after the user has interacted */
+.field :user-invalid { border-color: var(--bad); }
+.field :user-invalid:focus { box-shadow: 0 0 0 3px var(--bad-bg); }
+
+/* Radio / checkbox options shown as pill choices */
+.choices { border: 0; margin: 0; padding: 0; display: grid; gap: 6px; }
+.choices legend { padding: 0; margin-bottom: 6px; font-size: 13px; font-weight: 600; color: var(--text-2); }
+.choiceRow { display: flex; flex-wrap: wrap; gap: 8px; }
+.choice {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 6px 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  cursor: pointer;
+  text-transform: capitalize;
+  font-size: 14px;
+}
+.choice:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-hover); font-weight: 600; }
+.choice input { accent-color: var(--accent); margin: 0; }
+
+.check { display: flex; align-items: flex-start; gap: 8px; font-size: 14px; }
+.check input { accent-color: var(--accent); width: 16px; height: 16px; margin-top: 2px; }
+
+.actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+
+/* Choice whose label is a sentence, not a single word */
+.plain { text-transform: none; }

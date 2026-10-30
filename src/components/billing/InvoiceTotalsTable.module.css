@@ -1,0 +1,13 @@
+.totals { margin: 0 0 20px; display: grid; max-width: 420px; }
+.row {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+}
+.row dt { color: var(--text-2); }
+.row dd { margin: 0; font-variant-numeric: tabular-nums; }
+.total { border-bottom: 0; border-top: 2px solid var(--text); margin-top: 4px; padding-top: 12px; }
+.total dt { color: var(--text); font-weight: 700; }
+.total dd { font-size: 20px; font-weight: 700; }

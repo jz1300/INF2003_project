@@ -1,0 +1,11 @@
+/* Filters and search above a table: one row, wraps on small screens. */
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.toolbar > label { min-width: 180px; }
+.toolbar > button, .toolbar > a { height: 38px; }
+.spacer { flex: 1; }

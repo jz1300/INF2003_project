@@ -1,0 +1,4 @@
+.rowActions { display: flex; gap: 6px; justify-content: flex-end; }
+.occupants { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.since { color: var(--muted); font-size: 13px; }
+.stack { display: inline-flex; flex-wrap: wrap; gap: 4px; }

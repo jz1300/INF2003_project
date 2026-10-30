@@ -1,0 +1,78 @@
+/*
+ * Global base: design tokens (CSS variables) + element resets.
+ * Everything component-specific lives in that component's *.module.css.
+ * Change a colour here and every module picks it up.
+ */
+:root {
+  color-scheme: light;
+
+  /* Type */
+  --font: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  /* Surfaces & ink */
+  --bg: #f4f6f8;
+  --surface: #ffffff;
+  --surface-2: #f8fafb;
+  --border: #dde3e8;
+  --border-strong: #c3cdd5;
+  --text: #17222b;
+  --text-2: #4b5a66;
+  --muted: #6b7a86;
+
+  /* Brand accent (teal, matches the team's user-flow diagrams) */
+  --accent: #0f7a73;
+  --accent-hover: #0b625c;
+  --accent-soft: #e2f2f0;
+
+  /* Sidebar */
+  --sidebar-bg: #17222b;
+  --sidebar-text: #c2ced6;
+  --sidebar-active: #4cc2b8;
+
+  /* Status (badges, alerts) — always paired with a text label */
+  --good: #166534;    --good-bg: #dcfce7;
+  --info: #1d4ed8;    --info-bg: #dbeafe;
+  --warn: #92400e;    --warn-bg: #fef3c7;
+  --bad: #b91c1c;     --bad-bg: #fee2e2;
+  --neutral: #475569; --neutral-bg: #eef2f5;
+
+  /* Chart (dataviz reference palette, validated for colour-blind separation) */
+  --series-1: #2a78d6;
+  --series-2: #eb6834;
+  --critical: #d03b3b;
+  --grid: #e8ecef;
+
+  /* Shape */
+  --radius: 10px;
+  --radius-sm: 6px;
+  --shadow: 0 1px 2px rgba(16, 24, 40, 0.06), 0 1px 3px rgba(16, 24, 40, 0.04);
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+
+html, body { margin: 0; }
+
+body {
+  font-family: var(--font);
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--text);
+  background: var(--bg);
+  -webkit-font-smoothing: antialiased;
+}
+
+h1, h2, h3 { line-height: 1.25; margin: 0; }
+
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+
+button, input, select, textarea { font: inherit; color: inherit; }
+
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* Receipt printing: hide the app chrome and buttons */
+@media print {
+  body { background: #fff; }
+  nav, button { display: none !important; }
+}

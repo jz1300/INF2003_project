@@ -1,0 +1,16 @@
+.notes { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.note { border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 12px 14px; }
+.noteHead { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 8px; font-size: 13px; color: var(--muted); }
+.noteType { font-weight: 700; color: var(--text); text-transform: capitalize; }
+.noteBody { margin: 0; display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; font-size: 14px; }
+.noteBody dt { color: var(--muted); }
+.noteBody dd { margin: 0; }
+.json {
+  margin: 0;
+  padding: 10px;
+  background: var(--surface-2);
+  border-radius: var(--radius-sm);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  white-space: pre-wrap;
+}
