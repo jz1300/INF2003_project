@@ -4,6 +4,7 @@
 DROP TABLE IF EXISTS InvoiceOperations;
 DROP TABLE IF EXISTS InvoicePrescriptions;
 DROP TABLE IF EXISTS InvoiceBeds;
+DROP TABLE IF EXISTS InvoiceAppointment;
 DROP TABLE IF EXISTS PatientNurses;
 DROP TABLE IF EXISTS DoctorWards;
 DROP TABLE IF EXISTS Prescriptions;
@@ -75,6 +76,8 @@ CREATE TABLE Admissions (
   datetime_out      TIMESTAMP NULL,
   admission_status  VARCHAR(10) NOT NULL DEFAULT 'Admitted'
     CHECK (admission_status IN ('Admitted','Discharged','Pending')),
+  CONSTRAINT chk_adm_datetime_order
+    CHECK (datetime_out IS NULL OR datetime_out >= datetime_in),
   CONSTRAINT fk_adm_patient FOREIGN KEY (nric) REFERENCES Patients(nric)
     ON UPDATE CASCADE ON DELETE RESTRICT,
   CONSTRAINT fk_adm_bed FOREIGN KEY (bed_id) REFERENCES Beds(bed_id)
@@ -170,6 +173,19 @@ CREATE TABLE InvoiceBeds (
   CONSTRAINT fk_ib_bed FOREIGN KEY (bed_id)
     REFERENCES Beds(bed_id)
     ON UPDATE CASCADE ON DELETE CASCADE
+);
+
+CREATE TABLE InvoiceAppointment (
+  invoice_id      INT NOT NULL,
+  appointment_id  INT NOT NULL,
+  cost            DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+  PRIMARY KEY (invoice_id, appointment_id),
+  CONSTRAINT fk_ia_invoice FOREIGN KEY (invoice_id)
+    REFERENCES Invoices(invoice_id)
+    ON UPDATE CASCADE ON DELETE CASCADE,
+  CONSTRAINT fk_ia_appointment FOREIGN KEY (appointment_id)
+    REFERENCES Appointments(appointment_id)
+    ON UPDATE CASCADE ON DELETE RESTRICT
 );
 
 CREATE TABLE PatientNurses (

@@ -80,3 +80,42 @@ $$ LANGUAGE plpgsql;
 CREATE TRIGGER trg_admission_ward_capacity
 BEFORE INSERT OR UPDATE OF bed_id, admission_status ON admissions
 FOR EACH ROW EXECUTE FUNCTION fn_admission_ward_capacity();
+
+
+-- Keep appointment invoice lines tied to the invoice admission's patient.
+CREATE OR REPLACE FUNCTION fn_validate_invoice_appointment_patient() RETURNS TRIGGER AS $$
+BEGIN
+  IF EXISTS (
+    SELECT 1
+    FROM invoiceappointment ia
+    LEFT JOIN invoices i ON i.invoice_id = ia.invoice_id
+    LEFT JOIN admissions a ON a.admission_id = i.admission_id
+    JOIN appointments ap ON ap.appointment_id = ia.appointment_id
+    WHERE i.admission_id IS NULL OR a.nric IS DISTINCT FROM ap.nric
+  ) THEN
+    RAISE EXCEPTION 'Invoice appointments must match the invoice admission patient'
+      USING ERRCODE = 'check_violation';
+  END IF;
+  RETURN NULL;
+END;
+$$ LANGUAGE plpgsql;
+
+CREATE CONSTRAINT TRIGGER trg_invoiceappointment_patient
+AFTER INSERT OR UPDATE ON invoiceappointment
+DEFERRABLE INITIALLY DEFERRED
+FOR EACH ROW EXECUTE FUNCTION fn_validate_invoice_appointment_patient();
+
+CREATE CONSTRAINT TRIGGER trg_invoice_patient
+AFTER UPDATE OF admission_id ON invoices
+DEFERRABLE INITIALLY DEFERRED
+FOR EACH ROW EXECUTE FUNCTION fn_validate_invoice_appointment_patient();
+
+CREATE CONSTRAINT TRIGGER trg_admission_invoiceappointment_patient
+AFTER UPDATE OF nric ON admissions
+DEFERRABLE INITIALLY DEFERRED
+FOR EACH ROW EXECUTE FUNCTION fn_validate_invoice_appointment_patient();
+
+CREATE CONSTRAINT TRIGGER trg_appointment_invoice_patient
+AFTER UPDATE OF nric ON appointments
+DEFERRABLE INITIALLY DEFERRED
+FOR EACH ROW EXECUTE FUNCTION fn_validate_invoice_appointment_patient();

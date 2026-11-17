@@ -60,11 +60,13 @@ SELECT
     COALESCE(op.total,0) AS operations_total,
     COALESCE(rx.total,0) AS prescriptions_total,
     COALESCE(bd.total,0) AS beds_total,
-    COALESCE(op.total,0)+COALESCE(rx.total,0)+COALESCE(bd.total,0) AS grand_total
+    COALESCE(appt.total,0) AS appointments_total,
+    COALESCE(op.total,0)+COALESCE(rx.total,0)+COALESCE(bd.total,0)+COALESCE(appt.total,0) AS grand_total
 FROM invoices i
 LEFT JOIN (SELECT invoice_id, SUM(cost) total FROM invoiceoperations   GROUP BY invoice_id) op ON op.invoice_id = i.invoice_id
 LEFT JOIN (SELECT invoice_id, SUM(cost) total FROM invoiceprescriptions GROUP BY invoice_id) rx ON rx.invoice_id = i.invoice_id
 LEFT JOIN (SELECT invoice_id, SUM(cost) total FROM invoicebeds         GROUP BY invoice_id) bd ON bd.invoice_id = i.invoice_id
+LEFT JOIN (SELECT invoice_id, SUM(cost) total FROM invoiceappointment   GROUP BY invoice_id) appt ON appt.invoice_id = i.invoice_id
 WITH DATA;
 
 -- Required for REFRESH ... CONCURRENTLY (also lets the planner index it)
