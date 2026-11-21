@@ -1,6 +1,8 @@
 import { Route, Routes } from 'react-router';
 import { ROUTES } from './routes';
 import AppLayout from './components/layout/AppLayout';
+import RequireLogin from './components/auth/RequireLogin';
+import LoginPage from './pages/LoginPage';
 import DashboardPage from './pages/DashboardPage';
 import PatientListPage from './pages/PatientListPage';
 import PatientRecordPage from './pages/PatientRecordPage';
@@ -21,8 +23,9 @@ import NotFoundPage from './pages/NotFoundPage';
 export default function App() {
   return (
     <Routes>
-      {/* Every page renders inside the sidebar layout */}
-      <Route element={<AppLayout />}>
+      <Route path={ROUTES.login} element={<LoginPage />} />
+      {/* Every other page needs a login and renders inside the sidebar layout */}
+      <Route element={<RequireLogin><AppLayout /></RequireLogin>}>
         <Route index element={<DashboardPage />} />
         <Route path={ROUTES.patients} element={<PatientListPage />} />
         <Route path={ROUTES.patientRecord} element={<PatientRecordPage />} />

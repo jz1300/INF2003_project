@@ -152,3 +152,27 @@ export interface NewInvoiceRequest {
 export interface PaymentRequest {
   payment_status: Exclude<PaymentStatus, 'Unpaid'>;
 }
+
+/* ---------- Login (HTA 4.3) ---------- */
+
+export type UserRole = 'admin' | 'doctor' | 'nurse' | 'staff';
+
+/** The logged-in user, as returned by POST /auth/login and GET /auth/me. */
+export interface AuthUser {
+  user_id: number;
+  username: string;
+  role: UserRole;
+  doctor_id: number | null;   // set for doctor accounts
+  nurse_id: number | null;    // set for nurse accounts
+}
+
+export interface LoginRequest {
+  username: string;
+  password: string;
+}
+
+export interface LoginResponse {
+  token: string;              // send as `Authorization: Bearer <token>`
+  expires_at: ISODateTime;
+  user: AuthUser;
+}

@@ -1,5 +1,6 @@
 import pg from 'pg';
 import { types } from 'pg';
+import { MongoClient } from 'mongodb';
 
 // Keep JSON values aligned with src/types/relational.ts.
 types.setTypeParser(1082, (value) => value); // DATE
@@ -24,4 +25,22 @@ export function numericRows(rows) {
       typeof value === 'string' && /_total$|grand_total/.test(key) ? Number(value) : value,
     ]),
   ));
+}
+
+// MongoDB: vitals telemetry (Telemetry_Collection) and clinical notes.
+// Connects on first use; gives up after 2 s so /api/health answers quickly when Mongo is down.
+export const mongoClient = new MongoClient(process.env.MONGO_URL ?? 'mongodb://localhost:27017', {
+  serverSelectionTimeoutMS: 2000,
+});
+export const mongo = mongoClient.db(process.env.MONGO_DB ?? 'hospital_operations');
+
+/**
+ * Await this before using `mongo`. If MongoDB was down the first time the API
+ * touched it, the driver's automatic connect leaves the client closed
+ * (MongoTopologyClosedError) until Express restarts; an explicit connect()
+ * retries instead. Costs nothing once connected.
+ */
+export async function connectMongo() {
+  await mongoClient.connect();
+  return mongo;
 }

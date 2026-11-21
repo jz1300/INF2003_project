@@ -1,8 +1,17 @@
-import { NavLink } from 'react-router';
-import { NAV_ITEMS } from '../../routes';
+import { NavLink, useNavigate } from 'react-router';
+import { NAV_ITEMS, ROUTES } from '../../routes';
+import { clearSession, getSession } from '../../auth/session';
 import styles from './Sidebar.module.css';
 
 export default function Sidebar() {
+  const navigate = useNavigate();
+  const user = getSession()?.user;
+
+  function logOut() {
+    clearSession();
+    navigate(ROUTES.login, { replace: true });
+  }
+
   return (
     <nav aria-label="Modules" className={styles.sidebar}>
       <div className={styles.brand}>
@@ -23,6 +32,13 @@ export default function Sidebar() {
           </li>
         ))}
       </ul>
+      {user && (
+        <div className={styles.user}>
+          <span className={styles.userName}>{user.username}</span>
+          <span className={styles.userRole}>{user.role}</span>
+          <button type="button" className={styles.logout} onClick={logOut}>Log out</button>
+        </div>
+      )}
     </nav>
   );
 }

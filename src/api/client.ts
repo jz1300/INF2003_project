@@ -4,8 +4,12 @@
  * Set VITE_API_BASE in `.env` to point somewhere else.
  */
 import type { ApiErrorBody } from '../types';
+import { clearSession, getSession } from '../auth/session';
 
-export const API_BASE: string = import.meta.env.VITE_API_BASE ?? '/ ';
+export const API_BASE: string = import.meta.env.VITE_API_BASE ?? '/api';
+
+/** Where the login page lives; the client sends the user there when the API says 401. */
+export const LOGIN_PATH = '/login';
 
 /** Thrown for any non-2xx response; `status` lets callers react to 404 / 409. */
 export class ApiError extends Error {
@@ -20,14 +24,25 @@ export class ApiError extends Error {
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
   console.log(`${method} : ${path}`)
   let res: Response;
+  const token = getSession()?.token;
+  const headers: Record<string, string> = {};
+  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  if (token) headers.Authorization = `Bearer ${token}`;
   try {
     res = await fetch(`${API_BASE}${path}`, {
       method,
-      headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
+      headers,
       body: body === undefined ? undefined : JSON.stringify(body),
     });
   } catch {
     throw new ApiError(0, 'Cannot reach the API server. Is it running?');
+  }
+
+  // Logged out or the token expired: forget it and go to the login page.
+  if (res.status === 401 && token) {
+    clearSession();
+    const next = window.location.pathname + window.location.search;
+    window.location.assign(`${LOGIN_PATH}?expired=1&next=${encodeURIComponent(next)}`);
   }
 
   if (!res.ok) {

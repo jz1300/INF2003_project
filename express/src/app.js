@@ -2,10 +2,16 @@ import express from 'express';
 import cors from 'cors';
 import { pool } from './db.js';
 import { router as crudRouter } from './crud.js';
+import { router as notesRouter, postTriage } from './routes/notes.js';
+import { router as alertsRouter, currentAlerts } from './routes/alerts.js';
+import { router as authRouter } from './routes/auth.js';
+import { authorize, requireLogin, securityHeaders } from './auth.js';
 
 export const app = express();
 
 app.disable('x-powered-by');
+app.set('trust proxy', 'loopback'); // the Vite dev proxy: use the browser's address for login limits
+app.use('/api', securityHeaders);
 app.use(express.json({ limit: '1mb' }));
 
 const corsOrigin = process.env.CORS_ORIGIN?.trim();
@@ -20,6 +26,11 @@ app.get('/api/health', async (_req, res, next) => {
   }
 });
 
+// ---- Security (HTA 4.3): everything below needs a login; see auth.js for the role rules.
+// /api/health (above) and /api/auth/login stay public.
+app.use('/api/auth', authRouter);
+app.use('/api', requireLogin, authorize);
+
 app.get('/api/dashboard/summary', async (_req, res, next) => {
   try {
     const result = await pool.query(`
@@ -33,7 +44,13 @@ app.get('/api/dashboard/summary', async (_req, res, next) => {
            AND scheduled_time::date = CURRENT_DATE)::int AS appointments_today,
         (SELECT COUNT(*) FROM operations WHERE operation_status='Scheduled')::int AS scheduled_operations
     `);
-    res.json({ ...result.rows[0], vitals_alerts: [] });
+    // Latest-reading threshold breaches from MongoDB (routes/alerts.js). If MongoDB
+    // is down, still show the PostgreSQL counts rather than failing the whole page.
+    const vitals_alerts = await currentAlerts().catch((error) => {
+      console.warn(`Dashboard: vitals alerts unavailable (${error.message})`);
+      return [];
+    });
+    res.json({ ...result.rows[0], vitals_alerts });
   } catch (error) {
     next(error);
   }
@@ -84,27 +101,14 @@ app.get('/api/patients/:nric/nurses', async (req, res, next) => {
   }
 });
 
-app.post('/api/triage', async (req, res, next) => {
-  try {
-    const { nric, nurse_id } = req.body;
-    if (!nric || !nurse_id) {
-      return res.status(400).json({ error: 'nric and nurse_id are required' });
-    }
-    await pool.query(
-      'INSERT INTO patientnurses (nric,nurse_id) VALUES ($1,$2) ON CONFLICT DO NOTHING',
-      [nric, nurse_id],
-    );
-    res.status(201).json({
-      nric,
-      nurse_id,
-      reported_condition: req.body.reported_condition,
-      assessed_condition: req.body.assessed_condition,
-      urgency: req.body.urgency,
-    });
-  } catch (error) {
-    next(error);
-  }
-});
+// Assigns the nurse (patientnurses) and saves a triage note in MongoDB: see routes/notes.js
+app.post('/api/triage', postTriage);
+
+// Clinical notes (MongoDB): list/search, read, create, update, delete
+app.use('/api/notes', notesRouter);
+
+// Vitals threshold alerts (MongoDB telemetry): current, history, thresholds
+app.use('/api/alerts', alertsRouter);
 
 app.get('/api/admissions', async (req, res, next) => {
   try {
@@ -374,9 +378,21 @@ app.get('/api/views/:viewName', async (req, res, next) => {
   }
 });
 
+// The hospital_app database role does not own the views, so it refreshes them
+// through refresh_report_view() from db/security.sql. Before that script has
+// been run, fall back to refreshing directly (works when connected as the owner).
+async function refreshReportView(viewName) {
+  try {
+    await pool.query('SELECT refresh_report_view($1)', [viewName]);
+  } catch (error) {
+    if (error?.code !== '42883') throw error; // 42883 = function does not exist
+    await pool.query(`REFRESH MATERIALIZED VIEW CONCURRENTLY ${viewName}`);
+  }
+}
+
 app.post('/api/views/mv_invoice_summary/refresh', async (_req, res, next) => {
   try {
-    await pool.query('REFRESH MATERIALIZED VIEW CONCURRENTLY mv_invoice_summary');
+    await refreshReportView('mv_invoice_summary');
     res.status(204).send();
   } catch (error) {
     next(error);
@@ -385,7 +401,7 @@ app.post('/api/views/mv_invoice_summary/refresh', async (_req, res, next) => {
 
 app.post('/api/views/mv_doctor_workload/refresh', async (_req, res, next) => {
   try {
-    await pool.query('REFRESH MATERIALIZED VIEW CONCURRENTLY mv_doctor_workload');
+    await refreshReportView('mv_doctor_workload');
     res.status(204).send();
   } catch (error) {
     next(error);
@@ -400,6 +416,19 @@ app.use((error, _req, res, _next) => {
   if (error?.code === '23514' || error?.code === 'check_violation') {
     return res.status(400).json({ error: error.message });
   }
+  // Bad input that reached PostgreSQL: answer 400 without echoing SQL details.
+  const badInput = {
+    '22P02': 'A value has the wrong type',          // e.g. 'abc' for an integer id
+    '22007': 'A date/time is not valid',
+    '22008': 'A date/time is out of range',
+    '22001': 'A value is too long',
+    '22003': 'A number is out of range',
+    '23502': 'A required value is missing',
+  }[error?.code];
+  if (badInput) return res.status(400).json({ error: badInput });
+  // Body parser errors (malformed JSON, body over 1 MB)
+  if (error?.type === 'entity.parse.failed') return res.status(400).json({ error: 'Request body is not valid JSON' });
+  if (error?.type === 'entity.too.large') return res.status(413).json({ error: 'Request body is too large' });
   console.error(error);
   res.status(500).json({ error: 'Internal server error' });
 });
