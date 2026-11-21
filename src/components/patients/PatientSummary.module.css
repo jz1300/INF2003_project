@@ -1,0 +1,10 @@
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 16px 24px;
+  margin: 0;
+}
+.item { min-width: 0; }
+.term { font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+.value { margin: 4px 0 0; font-size: 15px; overflow-wrap: anywhere; }
+.wide { grid-column: 1 / -1; }

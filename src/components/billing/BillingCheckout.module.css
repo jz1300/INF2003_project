@@ -1,0 +1,13 @@
+.cost {
+  width: 130px;
+  height: 34px;
+  padding: 6px 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.cost:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.cost:disabled { background: var(--surface-2); color: var(--muted); }
+.cost:user-invalid { border-color: var(--bad); }

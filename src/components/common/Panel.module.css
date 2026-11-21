@@ -1,0 +1,19 @@
+.panel {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 20px;
+  min-width: 0;
+}
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-bottom: 16px;
+}
+.title { font-size: 16px; font-weight: 650; }
+.subtitle { font-size: 13px; color: var(--muted); margin-top: 2px; }
+.actions { display: flex; gap: 8px; align-items: center; }

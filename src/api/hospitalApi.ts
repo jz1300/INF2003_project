@@ -1,0 +1,64 @@
+/**
+ * One typed function per Express endpoint. Components call these,
+ * never `fetch` directly, so the URL list stays in one file.
+ * Paths use the table names from db/schema.sql. Keep in sync with API_CONTRACT.md.
+ */
+import { api, qs } from './client';
+import type {
+  Admission, AdmissionStatus, AdmissionWithPatient, AdmitRequest, Appointment, AssignedNurse, Bed,
+  BillingPreview, ClinicalNote, DashboardSummary, DischargeRequest, Doctor, DoctorWardRow, Invoice,
+  InvoiceDetail, InvoiceSummary, NewInvoiceRequest, NewPatient, Nurse, Operation, Patient,
+  PatientUpdate, PaymentRequest, PaymentStatus, Prescription, TelemetryReading, TriageRequest, Ward,
+} from '../types';
+
+const enc = encodeURIComponent;
+
+export const hospitalApi = {
+  /* Dashboard */
+  getDashboardSummary: () => api.get<DashboardSummary>('/dashboard/summary'),
+
+  /* Patients */
+  listPatients: (q?: string) => api.get<Patient[]>(`/patients${qs({ q })}`),
+  getPatient: (nric: string) => api.get<Patient>(`/patients/${enc(nric)}`),
+  createPatient: (p: NewPatient) => api.post<Patient>('/patients', p),
+  updatePatient: (nric: string, p: PatientUpdate) => api.put<Patient>(`/patients/${enc(nric)}`, p),
+  listPatientAdmissions: (nric: string) => api.get<Admission[]>(`/patients/${enc(nric)}/admissions`),
+  listPatientNurses: (nric: string) => api.get<AssignedNurse[]>(`/patients/${enc(nric)}/nurses`),
+
+  /* Triage (patientnurses row + MongoDB triage note) */
+  createTriage: (t: TriageRequest) => api.post<ClinicalNote>('/triage', t),
+
+  /* Clinical notes (MongoDB) */
+  listNotes: (nric: string) => api.get<ClinicalNote[]>(`/notes${qs({ nric })}`),
+
+  /* Wards, beds, admissions */
+  listWards: () => api.get<Ward[]>('/wards'),
+  listBeds: () => api.get<Bed[]>('/beds'),
+  listAdmissions: (status: AdmissionStatus) =>
+    api.get<AdmissionWithPatient[]>(`/admissions${qs({ status })}`),
+  admitPatient: (a: AdmitRequest) => api.post<Admission>('/admissions', a),
+  dischargePatient: (admissionId: number, d: DischargeRequest) =>
+    api.patch<Admission>(`/admissions/${admissionId}/discharge`, d),
+
+  /* Vitals telemetry (MongoDB time-series) */
+  getVitals: (nric: string, from: string, to: string) =>
+    api.get<TelemetryReading[]>(`/vitals/${enc(nric)}${qs({ from, to })}`),
+
+  /* Staff */
+  listDoctors: () => api.get<Doctor[]>('/doctors'),
+  listNurses: () => api.get<Nurse[]>('/nurses'),
+  listDoctorWards: () => api.get<DoctorWardRow[]>('/doctorwards'),
+
+  /* Appointments, operations, prescriptions */
+  listAppointments: () => api.get<Appointment[]>('/appointments'),
+  listOperations: () => api.get<Operation[]>('/operations'),
+  listPrescriptions: () => api.get<Prescription[]>('/prescriptions'),
+
+  /* Invoices */
+  listInvoices: (status?: PaymentStatus | '') => api.get<InvoiceSummary[]>(`/invoices${qs({ status })}`),
+  getInvoice: (invoiceId: number) => api.get<InvoiceDetail>(`/invoices/${invoiceId}`),
+  getBillingPreview: (admissionId: number) => api.get<BillingPreview>(`/billing/preview/${admissionId}`),
+  createInvoice: (b: NewInvoiceRequest) => api.post<Invoice>('/invoices', b),
+  recordPayment: (invoiceId: number, p: PaymentRequest) =>
+    api.patch<Invoice>(`/invoices/${invoiceId}/payment`, p),
+};

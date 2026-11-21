@@ -1,0 +1,3 @@
+/* Vertical rhythm between panels on a page. */
+.stack { display: grid; gap: 20px; min-width: 0; }
+.row { display: grid; gap: 20px; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); }

@@ -1,0 +1,12 @@
+.existing {
+  display: grid;
+  gap: 6px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--info);
+  border-radius: var(--radius-sm);
+  background: var(--info-bg);
+  font-size: 14px;
+}
+.existing ul { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
+.existing span { color: var(--text-2); font-size: 13px; }
