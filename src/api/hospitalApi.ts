@@ -9,12 +9,16 @@ import type {
   BillingPreview, ClinicalNote, DashboardSummary, DischargeRequest, Doctor, DoctorWardRow, Invoice,
   InvoiceDetail, InvoiceSummary, NewInvoiceRequest, NewPatient, Nurse, Operation, Patient,
   PatientUpdate, PaymentRequest, PaymentStatus, Prescription, TelemetryReading, TriageRequest, Ward,
-  DoctorWorkload,
+  DoctorWorkload, AuthUser, LoginRequest, LoginResponse,
 } from '../types';
 
 const enc = encodeURIComponent;
 
 export const hospitalApi = {
+  /* Login (the token is attached to every request by client.ts) */
+  login: (l: LoginRequest) => api.post<LoginResponse>('/auth/login', l),
+  getCurrentUser: () => api.get<AuthUser>('/auth/me'),
+
   /* Dashboard */
   getDashboardSummary: () => api.get<DashboardSummary>('/dashboard/summary'),
 

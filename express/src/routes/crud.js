@@ -1,6 +1,7 @@
 // Generic CRUD for every table: GET list, GET one, POST, PUT, PATCH, DELETE
 import { Router } from 'express';
 import { pool } from '../db.js';
+import { checkBody, checkKeys } from '../validation.js';
 
 export const router = Router();
 
@@ -87,10 +88,16 @@ const entities = {
   },
 };
 
-function bodyColumns(entity, body, allowKey = false) {
-  return entity.columns
-    .filter((column) => (allowKey || ![entity.key].flat().includes(column)) && Object.hasOwn(body, column))
-    .map((column) => column);
+// Columns a request may set (keys only on create), checked and cleaned by validation.js.
+// Returns { columns, values } or sends a 400 and returns null.
+function checkedBody(name, entity, req, res, creating = false) {
+  const settable = entity.columns.filter((column) => creating || ![entity.key].flat().includes(column));
+  const checked = checkBody(name, req.body, settable, { creating });
+  if (checked.error) {
+    res.status(400).json({ error: checked.error });
+    return null;
+  }
+  return { columns: checked.columns, values: checked.columns.map((column) => checked.values[column]) };
 }
 
 function getKeyParams(entity, req) {
@@ -109,6 +116,13 @@ for (const [name, entity] of Object.entries(entities)) {
 
   const keyPath = [entity.key].flat().map((key) => `/:${key}`).join('/');
 
+  // Reject malformed ids in the URL (e.g. /beds/abc) before any query runs.
+  router.all(`/${name}${keyPath}`, (req, res, next) => {
+    const problem = checkKeys(name, [entity.key].flat(), getKeyParams(entity, req));
+    if (problem) return res.status(400).json({ error: problem });
+    next();
+  });
+
   router.get(`/${name}${keyPath}`, async (req, res, next) => {
     try {
       const keys = [entity.key].flat();
@@ -124,9 +138,9 @@ for (const [name, entity] of Object.entries(entities)) {
 
   router.post(`/${name}`, async (req, res, next) => {
     try {
-      const columns = bodyColumns(entity, req.body, true);
-      if (!columns.length) return res.status(400).json({ error: 'No valid fields supplied' });
-      const values = columns.map((column) => req.body[column]);
+      const body = checkedBody(name, entity, req, res, true);
+      if (!body) return;
+      const { columns, values } = body;
       const placeholders = values.map((_value, index) => `$${index + 1}`).join(', ');
       const returning = [entity.key].flat().join(', ');
       const result = await pool.query(
@@ -141,13 +155,14 @@ for (const [name, entity] of Object.entries(entities)) {
 
   router.put(`/${name}${keyPath}`, async (req, res, next) => {
     try {
-      const columns = bodyColumns(entity, req.body);
-      if (!columns.length) return res.status(400).json({ error: 'No valid fields supplied' });
+      const body = checkedBody(name, entity, req, res);
+      if (!body) return;
+      const { columns } = body;
       const keys = [entity.key].flat();
       const keyValues = getKeyParams(entity, req);
       const set = columns.map((column, index) => `${column} = $${index + 1}`).join(', ');
       const where = keys.map((key, index) => `${key} = $${columns.length + index + 1}`).join(' AND ');
-      const values = [...columns.map((column) => req.body[column]), ...keyValues];
+      const values = [...body.values, ...keyValues];
       const result = await pool.query(
         `UPDATE ${entity.table} SET ${set} WHERE ${where} RETURNING *`,
         values,
@@ -161,13 +176,14 @@ for (const [name, entity] of Object.entries(entities)) {
 
   router.patch(`/${name}${keyPath}`, async (req, res, next) => {
     try {
-      const columns = bodyColumns(entity, req.body);
-      if (!columns.length) return res.status(400).json({ error: 'No valid fields supplied' });
+      const body = checkedBody(name, entity, req, res);
+      if (!body) return;
+      const { columns } = body;
       const keys = [entity.key].flat();
       const keyValues = getKeyParams(entity, req);
       const set = columns.map((column, index) => `${column} = $${index + 1}`).join(', ');
       const where = keys.map((key, index) => `${key} = $${columns.length + index + 1}`).join(' AND ');
-      const values = [...columns.map((column) => req.body[column]), ...keyValues];
+      const values = [...body.values, ...keyValues];
       const result = await pool.query(
         `UPDATE ${entity.table} SET ${set} WHERE ${where} RETURNING *`,
         values,
