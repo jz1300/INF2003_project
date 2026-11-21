@@ -15,9 +15,10 @@ app.get('/api/health', async (req, res) => {
   res.json(status);
 });
 
+//Mount your routes here
 app.use('/api/dashboard', dashboardRoutes);
 
-// Any error → { error: "message" }, which the frontend shows on screen
+// Catches all error → { error: "message" }
 app.use((err, req, res, next) => {
   console.error(err);
   res.status(500).json({ error: err.message });
