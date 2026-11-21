@@ -3,6 +3,7 @@
  * so a path only ever changes in one place.
  */
 export const ROUTES = {
+  login: '/login',
   dashboard: '/',
   patients: '/patients',
   patientRecord: '/patients/:nric',

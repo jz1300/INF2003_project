@@ -12,10 +12,16 @@ import { router as invoicesRouter } from './routes/invoices.js';
 import { router as billingRouter } from './routes/billing.js';
 import { router as viewsRouter } from './routes/views.js';
 import { router as crudRouter } from './routes/crud.js';
+import { router as notesRouter } from './routes/notes.js';
+import { router as alertsRouter } from './routes/alerts.js';
+import { router as authRouter } from './routes/auth.js';
+import { authorize, requireLogin, securityHeaders } from './auth.js';
 
 export const app = express();
 
 app.disable('x-powered-by');
+app.set('trust proxy', 'loopback'); // the Vite dev proxy: use the browser's address for login limits
+app.use('/api', securityHeaders);
 app.use(express.json({ limit: '1mb' }));
 
 const corsOrigin = process.env.CORS_ORIGIN?.trim();
@@ -24,9 +30,17 @@ app.use(cors(corsOrigin ? { origin: corsOrigin.split(',').map((origin) => origin
 // Each file in routes/ handles one area. The specific routes are mounted first;
 // the generic CRUD router comes last so it only handles what they don't.
 app.use('/api/health', healthRouter);
+
+// ---- Security (HTA 4.3): everything below needs a login; see auth.js for the role rules.
+// /api/health (above) and /api/auth/login stay public.
+app.use('/api/auth', authRouter);
+app.use('/api', requireLogin, authorize);
+
 app.use('/api/dashboard', dashboardRouter);
 app.use('/api/patients', patientsRouter);
 app.use('/api/triage', triageRouter);
+app.use('/api/notes', notesRouter);     // clinical notes (MongoDB)
+app.use('/api/alerts', alertsRouter);   // vitals threshold alerts (MongoDB telemetry)
 app.use('/api/admissions', admissionsRouter);
 app.use('/api/appointments', appointmentsRouter);
 app.use('/api/operations', operationsRouter);
@@ -42,6 +56,19 @@ app.use((error, _req, res, _next) => {
   if (error?.code === '23514' || error?.code === 'check_violation') {
     return res.status(400).json({ error: error.message });
   }
+  // Bad input that reached PostgreSQL: answer 400 without echoing SQL details.
+  const badInput = {
+    '22P02': 'A value has the wrong type',          // e.g. 'abc' for an integer id
+    '22007': 'A date/time is not valid',
+    '22008': 'A date/time is out of range',
+    '22001': 'A value is too long',
+    '22003': 'A number is out of range',
+    '23502': 'A required value is missing',
+  }[error?.code];
+  if (badInput) return res.status(400).json({ error: badInput });
+  // Body parser errors (malformed JSON, body over 1 MB)
+  if (error?.type === 'entity.parse.failed') return res.status(400).json({ error: 'Request body is not valid JSON' });
+  if (error?.type === 'entity.too.large') return res.status(413).json({ error: 'Request body is too large' });
   console.error(error);
   res.status(500).json({ error: 'Internal server error' });
 });

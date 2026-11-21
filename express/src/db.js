@@ -38,3 +38,14 @@ export const mongoClient = new MongoClient(process.env.MONGO_URL ?? 'mongodb://l
   serverSelectionTimeoutMS: 2000,
 });
 export const mongo = mongoClient.db(process.env.MONGO_DB ?? 'hospital_operations');
+
+/**
+ * Await this before using `mongo`. If MongoDB was down the first time the API
+ * touched it, the driver's automatic connect leaves the client closed
+ * (MongoTopologyClosedError) until Express restarts; an explicit connect()
+ * retries instead. Costs nothing once connected.
+ */
+export async function connectMongo() {
+  await mongoClient.connect();
+  return mongo;
+}
