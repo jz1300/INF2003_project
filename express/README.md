@@ -1,6 +1,6 @@
 # Hospital Express API
 
-PostgreSQL API for the React frontend.
+API for the React frontend: PostgreSQL for hospital records, MongoDB for vitals telemetry.
 
 ## Setup
 
@@ -13,6 +13,18 @@ npm run dev
 ```
 
 The API listens on port 3000 and mounts routes under `/api`.
+`GET /api/health` reports whether PostgreSQL and MongoDB are reachable.
+
+## Structure
+
+- `src/server.js`: loads `.env`, starts the server, closes both databases on shutdown
+- `src/app.js`: middleware, mounts each route file, error handler
+- `src/db.js`: PostgreSQL pool and MongoDB client
+- `src/routes/`: one file per area (`dashboard.js`, `patients.js`, `invoices.js`, ...).
+  `crud.js` is the generic CRUD for every table and is mounted last.
+
+To add a route: create a file in `src/routes/`, then add one `import` and one
+`app.use(...)` line in `src/app.js`, above the `crudRouter` line.
 
 ## Main routes
 

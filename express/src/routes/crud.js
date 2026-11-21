@@ -1,5 +1,6 @@
+// Generic CRUD for every table: GET list, GET one, POST, PUT, PATCH, DELETE
 import { Router } from 'express';
-import { pool } from './db.js';
+import { pool } from '../db.js';
 
 export const router = Router();
 
