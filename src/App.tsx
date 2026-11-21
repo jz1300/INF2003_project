@@ -15,6 +15,7 @@ import InvoicePage from './pages/InvoicePage';
 import CheckoutPage from './pages/CheckoutPage';
 import WardsPage from './pages/WardsPage';
 import StaffPage from './pages/StaffPage';
+import DoctorWorkloadPage from './pages/DoctorWorkloadPage';
 import NotFoundPage from './pages/NotFoundPage';
 
 export default function App() {
@@ -37,6 +38,7 @@ export default function App() {
         <Route path={ROUTES.checkout} element={<CheckoutPage />} />
         <Route path={ROUTES.wards} element={<WardsPage />} />
         <Route path={ROUTES.staff} element={<StaffPage />} />
+        <Route path={ROUTES.doctorWorkload} element={<DoctorWorkloadPage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>
     </Routes>

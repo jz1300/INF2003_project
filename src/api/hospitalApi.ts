@@ -9,6 +9,7 @@ import type {
   BillingPreview, ClinicalNote, DashboardSummary, DischargeRequest, Doctor, DoctorWardRow, Invoice,
   InvoiceDetail, InvoiceSummary, NewInvoiceRequest, NewPatient, Nurse, Operation, Patient,
   PatientUpdate, PaymentRequest, PaymentStatus, Prescription, TelemetryReading, TriageRequest, Ward,
+  DoctorWorkload,
 } from '../types';
 
 const enc = encodeURIComponent;
@@ -48,6 +49,8 @@ export const hospitalApi = {
   listDoctors: () => api.get<Doctor[]>('/doctors'),
   listNurses: () => api.get<Nurse[]>('/nurses'),
   listDoctorWards: () => api.get<DoctorWardRow[]>('/doctorwards'),
+  listDoctorWorkload: () => api.get<DoctorWorkload[]>('/views/mv_doctor_workload'),
+  refreshDoctorWorkload: () => api.post<void>('/views/mv_doctor_workload/refresh', {}),
 
   /* Appointments, operations, prescriptions */
   listAppointments: () => api.get<Appointment[]>('/appointments'),
