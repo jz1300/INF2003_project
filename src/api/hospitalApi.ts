@@ -56,6 +56,8 @@ export const hospitalApi = {
   listAppointments: () => api.get<Appointment[]>('/appointments'),
   listOperations: () => api.get<Operation[]>('/operations'),
   listPrescriptions: () => api.get<Prescription[]>('/prescriptions'),
+  createPrescription: (p: { nric: string; doctor_id: number; medication: string }) =>
+    api.post<Prescription>('/prescriptions', p),
 
   /* Invoices */
   listInvoices: (status?: PaymentStatus | '') => api.get<InvoiceSummary[]>(`/invoices${qs({ status })}`),
