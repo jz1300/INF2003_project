@@ -18,6 +18,7 @@ export const ROUTES = {
   checkout: '/billing/checkout/:admissionId',
   wards: '/wards',
   staff: '/staff',
+  doctorWorkload: '/doctor-workload',
 } as const;
 
 /** Build concrete URLs for parameterised routes. */
@@ -47,4 +48,5 @@ export const NAV_ITEMS: NavItem[] = [
   { label: 'Billing', to: ROUTES.billing },
   { label: 'Wards', to: ROUTES.wards },
   { label: 'Doctors & nurses', to: ROUTES.staff },
+  { label: 'Doctor workload', to: ROUTES.doctorWorkload },
 ];

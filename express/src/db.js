@@ -6,6 +6,7 @@ types.setTypeParser(1082, (value) => value); // DATE
 types.setTypeParser(1114, (value) => value); // TIMESTAMP WITHOUT TIME ZONE
 types.setTypeParser(1184, (value) => value); // TIMESTAMP WITH TIME ZONE
 types.setTypeParser(1700, (value) => Number(value)); // NUMERIC
+types.setTypeParser(20, (value) => Number(value)); // BIGINT (COUNT results)
 
 export const pool = new pg.Pool({
   host: process.env.PGHOST,

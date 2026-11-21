@@ -50,6 +50,17 @@ export interface DoctorWardRow {
   ward_id: number;
 }
 
+/** Row returned by the mv_doctor_workload materialized view. */
+export interface DoctorWorkload {
+  doctor_id: number;
+  doctor_name: string;
+  department: string | null;
+  scheduled_appts: number;
+  completed_appts: number;
+  completed_ops: number;
+  scheduled_ops: number;
+}
+
 export interface TriageRequest {
   nric: string;
   nurse_id: number;               // API inserts (nric, nurse_id) into patientnurses if missing
