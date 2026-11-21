@@ -5,7 +5,7 @@
  */
 import type { ApiErrorBody } from '../types';
 
-export const API_BASE: string = import.meta.env.VITE_API_BASE ?? '/api';
+export const API_BASE: string = import.meta.env.VITE_API_BASE ?? '/ ';
 
 /** Thrown for any non-2xx response; `status` lets callers react to 404 / 409. */
 export class ApiError extends Error {
@@ -18,6 +18,7 @@ export class ApiError extends Error {
 }
 
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  console.log(`${method} : ${path}`)
   let res: Response;
   try {
     res = await fetch(`${API_BASE}${path}`, {
@@ -38,9 +39,11 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
       // Body was not JSON. In dev this usually means the Vite proxy could not reach Express.
       if (res.status >= 500) message += ' (is the Express API running on port 3000?)';
     }
+    console.error(message)
     throw new ApiError(res.status, message);
   }
 
+  console.log(res)
   // 204 No Content
   if (res.status === 204) return undefined as T;
   return (await res.json()) as T;
