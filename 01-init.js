@@ -1,30 +1,57 @@
-// Runs automatically on first start of the mongo container.
-// Creates the clinical_notes collection for Task 1.3.
-// The vitals time-series collection is created by Jaskreet's data model/import
-// (patient_id + bed_id as tags, vitals as fields), so it is not created here.
+// Runs automatically (mongosh) on first start of the Docker mongo container.
+// Creates Clinical_Notes_Collection for Tasks 1.3 / 3.5.
+//
+// The Express API also creates/updates this collection on first use
+// (express/src/routes/notes.js), so a Windows MongoDB without this script
+// still gets it. Keep the two validators the same.
+//
+// Document shape = ClinicalNote in src/types/nonRelational.ts.
+// The vitals time-series collection (Telemetry_Collection) belongs to the
+// telemetry model/import, so it is not created here.
 
-const database = db.getSiblingDB("hospital_ops");
+const database = db.getSiblingDB(process.env.MONGO_INITDB_DATABASE || "hospital_operations");
 
-database.createCollection("clinical_notes", {
+database.createCollection("Clinical_Notes_Collection", {
   validator: {
     $jsonSchema: {
       bsonType: "object",
-      required: ["nric", "doctor_id", "note_type", "note_text", "created_at"],
+      required: ["nric", "author_role", "author_id", "note_type", "content", "created_at"],
       properties: {
-        nric: { bsonType: "string", description: "Patient NRIC (matches Patient.nric in MariaDB)" },
-        admission_id: { bsonType: "string", description: "Optional link to Admissions.admission_id" },
-        doctor_id: { bsonType: "string", description: "Matches Doctor.doctor_id" },
-        note_type: {
-          enum: ["progress", "consultation", "discharge", "nursing", "operation"],
-          description: "Kind of clinical note"
+        nric: { bsonType: "string", pattern: "^[STFGM]\\d{7}[A-Z]$", description: "patients.nric" },
+        admission_id: { bsonType: "number", minimum: 1, description: "Optional admissions.admission_id" },
+        author_role: { enum: ["doctor", "nurse"] },
+        author_id: { bsonType: "number", minimum: 1, description: "doctor_id or nurse_id" },
+        note_type: { enum: ["triage", "clinical"] },
+        content: { bsonType: "object" },
+        created_at: { bsonType: "date" },
+        updated_at: { bsonType: "date" }
+      },
+      // Triage notes must carry the three triage fields; clinical notes are free-form.
+      oneOf: [
+        {
+          properties: {
+            note_type: { enum: ["triage"] },
+            content: {
+              bsonType: "object",
+              required: ["reported_condition", "assessed_condition", "urgency"],
+              properties: {
+                reported_condition: { bsonType: "string", minLength: 1 },
+                assessed_condition: { bsonType: "string", minLength: 1 },
+                urgency: { enum: ["low", "medium", "high", "critical"] }
+              }
+            }
+          }
         },
-        note_text: { bsonType: "string" },
-        created_at: { bsonType: "date" }
-      }
+        { properties: { note_type: { enum: ["clinical"] } } }
+      ]
     }
-  }
+  },
+  validationLevel: "strict",
+  validationAction: "error"
 });
 
-database.clinical_notes.createIndex({ nric: 1, created_at: -1 });
-database.clinical_notes.createIndex({ admission_id: 1 });
-database.clinical_notes.createIndex({ doctor_id: 1 });
+const notes = database.Clinical_Notes_Collection;
+notes.createIndex({ nric: 1, created_at: -1 }, { name: "nric_newest_first" });
+notes.createIndex({ author_role: 1, author_id: 1 }, { name: "by_author" });
+notes.createIndex({ admission_id: 1 }, { name: "by_admission", sparse: true });
+notes.createIndex({ "$**": "text" }, { name: "notes_keyword_search" });

@@ -27,9 +27,21 @@ router.get('/:viewName', async (req, res, next) => {
   }
 });
 
+// The hospital_app database role does not own the views, so it refreshes them
+// through refresh_report_view() from db/security.sql. Before that script has
+// been run, fall back to refreshing directly (works when connected as the owner).
+async function refreshReportView(viewName) {
+  try {
+    await pool.query('SELECT refresh_report_view($1)', [viewName]);
+  } catch (error) {
+    if (error?.code !== '42883') throw error; // 42883 = function does not exist
+    await pool.query(`REFRESH MATERIALIZED VIEW CONCURRENTLY ${viewName}`);
+  }
+}
+
 router.post('/mv_invoice_summary/refresh', async (_req, res, next) => {
   try {
-    await pool.query('REFRESH MATERIALIZED VIEW CONCURRENTLY mv_invoice_summary');
+    await refreshReportView('mv_invoice_summary');
     res.status(204).send();
   } catch (error) {
     next(error);
@@ -38,7 +50,7 @@ router.post('/mv_invoice_summary/refresh', async (_req, res, next) => {
 
 router.post('/mv_doctor_workload/refresh', async (_req, res, next) => {
   try {
-    await pool.query('REFRESH MATERIALIZED VIEW CONCURRENTLY mv_doctor_workload');
+    await refreshReportView('mv_doctor_workload');
     res.status(204).send();
   } catch (error) {
     next(error);

@@ -44,8 +44,36 @@
   box-shadow: inset 3px 0 0 var(--sidebar-active);
 }
 
+/* Logged-in user + log out, under the menu */
+.user {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 0 8px;
+  margin-top: 20px;
+  padding: 12px 12px 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  font-size: 13px;
+}
+.userName { color: #fff; font-weight: 600; overflow-wrap: anywhere; }
+.userRole { grid-column: 1; text-transform: capitalize; color: var(--sidebar-text); }
+.logout {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  padding: 6px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--sidebar-text);
+  font: inherit;
+  cursor: pointer;
+}
+.logout:hover { color: #fff; border-color: rgba(255, 255, 255, 0.4); }
+.logout:focus-visible { outline: 2px solid var(--sidebar-active); outline-offset: 2px; }
+
 /* Narrow screens: sidebar becomes a horizontal scrolling top bar */
 @media (max-width: 800px) {
+  .user { margin-top: 10px; padding: 10px 4px 0; }
   .sidebar { position: static; height: auto; padding: 12px; }
   .brand { padding: 0 4px 10px; }
   .list { display: flex; overflow-x: auto; gap: 4px; }
