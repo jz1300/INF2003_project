@@ -20,18 +20,20 @@ If `node -v` prints something older than v22.12, install the current LTS from <h
 
 ## 2. Load the database
 
-The schema and seed data are the team's files. **Don't edit them; just run them.**
+Use a new database for a fresh setup. If your database already contains project data, use the upgrade steps below.
 
 1. Create an empty database, e.g. `INF2003_project`, in pgAdmin or with `createdb`.
-2. Run `db/schema.sql` to create the 15 tables.
+2. Run `db/schema.sql` to create the tables.
 3. Run the seed files **in number order**, from `seed_sql_pg/01_patients.sql` to `15_doctor_wards.sql`, then
    `99_reset_sequences.sql`. The last file moves the ID counters past the seeded IDs, so new rows don't clash.
+4. Run `db/triggers.sql`, `db/indexes.sql`, and `db/views.sql` after seeding to enable admission checks, appointment conflict checks, and the reporting routes.
 
 With `psql` (replace the user and database name with yours):
 
 ```bash
 psql -U postgres -d INF2003_project -f db/schema.sql
 for f in seed_sql_pg/*.sql; do psql -U postgres -d INF2003_project -v ON_ERROR_STOP=1 -f "$f"; done
+psql -U postgres -d INF2003_project -v ON_ERROR_STOP=1 -f db/triggers.sql -f db/indexes.sql -f db/views.sql
 ```
 
 On Windows PowerShell:
@@ -39,6 +41,7 @@ On Windows PowerShell:
 ```powershell
 psql -U postgres -d INF2003_project -f db/schema.sql
 Get-ChildItem seed_sql_pg\*.sql | Sort-Object Name | ForEach-Object { psql -U postgres -d INF2003_project -v ON_ERROR_STOP=1 -f $_.FullName }
+psql -U postgres -d INF2003_project -v ON_ERROR_STOP=1 -f db/triggers.sql -f db/indexes.sql -f db/views.sql
 ```
 
 Both loops sort by file name, so the numbers set the order. Alternatively, run `python db/seed.py`,
@@ -46,6 +49,17 @@ which needs `pip install faker` and the `psql` path inside the script edited. No
 the data, so the names and IDs will differ from the committed files.
 
 Quick check: `SELECT count(*) FROM patients;` should return 50.
+
+### Upgrade an existing database for triage
+
+Run the following against your existing database. Run the first script once when upgrading from before triage. Run the second command to install or update the triggers, indexes and views.
+
+```powershell
+psql -U postgres -d INF2003_project -v ON_ERROR_STOP=1 -f db/admissions_triage.sql
+psql -U postgres -d INF2003_project -v ON_ERROR_STOP=1 -f db/triggers.sql -f db/indexes.sql -f db/views.sql
+```
+
+The five original seed rows marked `Pending` remain in patient history. The waiting queue counts visits with a recorded assessment.
 
 ---
 
@@ -101,7 +115,7 @@ numbers will differ, but the behaviour should be the same.
 
 | # | Do | Expect |
 |---|---|---|
-| 1 | Open `/` | Active admissions **26** (5 pending), Available beds **34** of 60 |
+| 1 | Open `/` | Active admissions **26** (0 assessed visits waiting), Available beds **34** of 60 |
 | 2 | Pick a patient under **Patient vitals trend** | Four charts. They stay empty until MongoDB has readings for that NRIC |
 
 ### Flow 4: Bed board
@@ -111,23 +125,44 @@ numbers will differ, but the behaviour should be the same.
 | 3 | Open `/beds` | Wards 1 to 10, each with "x of 6 available". Ward 5 and ward 10 show "6 beds (capacity 5)" |
 | 4 | Look at beds 30, 38 and 46 | Each lists **two** patients and a red **2 admitted** label (that's how the seed data is) |
 | 5 | Look at beds 7, 18 and 28 | Grey **Maintenance** label and no Admit button |
-| 6 | Set Bed status to Available, click **Admit**, enter `S0227680N`, then **Admit patient** | "William Anderson is already admitted (admission 33, bed 46). Discharge them first." |
+| 6 | Open **Triage** and find `S0227680N` | The patient summary shows an active admission and the triage form is unavailable |
 
 ### Flow 3: Triage
 
 | # | Do | Expect |
 |---|---|---|
 | 7 | `/triage/new`, type `abc`, then **Find patient** | Browser blocks it with the NRIC format message |
-| 8 | Enter `S0227680N`, then **Find patient** | Patient details with Current admission **Admitted, bed 46** |
-| 9 | Pick nurse **Jill Rios**, fill both conditions and urgency, then **Save triage** | "Triage saved". A `patientnurses` row (S0227680N, 3) now exists |
-| 10 | Open `/patients/S0227680N` | **Assigned nurses** lists Jill Rios |
+| 8 | Find a patient without an active admission, or register a test patient | The triage assessment form opens |
+| 9 | Select a nurse, enter both conditions and a priority, then click **Save triage** | The app displays a visit ID. PostgreSQL has a `Triage` row with the assessment and a nurse assignment. The bed and admission time are blank |
+| 10 | Click **Close without admission**, then **Open patient record** | The same visit says **Closed**. Its assessment and assigned nurse are visible, and there is no inpatient checkout action |
+
+To verify the save at step 9, replace `41` with the visit ID shown on screen and run these queries before choosing an outcome.
+
+```sql
+SELECT admission_id, admission_status, reported_condition, assessed_condition,
+       urgency, nurse_id, assessed_at, bed_id, datetime_in
+FROM admissions
+WHERE admission_id = 41;
+
+SELECT nric, nurse_id
+FROM patientnurses
+WHERE (nric, nurse_id) = (SELECT nric, nurse_id FROM admissions WHERE admission_id = 41);
+```
+
+| API request | Result |
+| --- | --- |
+| `POST /api/triage` | Saves the assessment and nurse assignment together and returns the visit with status `Triage`. |
+| `PATCH /api/admissions/:id/triage-outcome` | Sets `admission_status` to `Pending` to wait for a bed or `Closed` to end the visit at triage. |
+| `GET /api/admissions?status=Pending` | Lists assessed visits waiting for a bed. |
+| `POST /api/admissions` | Takes `admission_id` and `bed_id`, assigns the bed, and records the check-in time. |
+| `PATCH /api/admissions/:id/discharge` | Records discharge and makes the bed available after its last occupant leaves. |
 
 ### Register → admit → discharge → bill
 
 | # | Do | Expect |
 |---|---|---|
 | 11 | `/patients` → **Register patient**, fill NRIC, name and date of birth, leave Blood type as Unknown | Opens the new record with Blood type "Unknown" (`NULL` in the database) |
-| 12 | **Admit** → pick an available bed → **Admit patient** | "Patient … admitted to bed …". The bed shows Occupied with the patient |
+| 12 | From the patient record, click **Triage**, save the assessment, then **Yes, queue for a bed**. Click **Choose a bed**, open an available bed's **Admit** form, then click **Admit patient** | The same visit changes from Triage to Pending to Admitted. It leaves the queue and the bed shows Occupied |
 | 13 | **Discharge** that patient, then confirm | "… discharged." The bed is Available again. Click **Continue to billing checkout** |
 | 14 | Click **Issue invoice** with a blank cost | Browser blocks it and highlights the empty cost |
 | 15 | Enter a cost for each line, or tick **Void**, then **Issue invoice** | Opens `/billing/:id` with status Unpaid and the lines you entered |
@@ -153,6 +188,21 @@ numbers will differ, but the behaviour should be the same.
 | 25 | `/does-not-exist` | "Page not found" inside the normal layout |
 
 ### Testing an endpoint on its own
+
+#### HTA 4.1 database features
+
+| Feature | Route to verify |
+| --- | --- |
+| Ward availability view | `GET /api/wards/availability` returns the bed counts shown on the Wards page. |
+| Outstanding bills view | `GET /api/invoices?status=Outstanding` returns unpaid and partially paid bills. The single-status filters also use this view. |
+| Bed occupancy and ward capacity triggers, active-bed partial index | `POST /api/admissions` marks the selected bed occupied and rejects a conflicting assignment. `PATCH /api/admissions/:id/discharge` releases the bed when the last active occupant leaves. |
+| NRIC index | `GET /api/patients/:nric/admissions` filters visit history by NRIC. |
+| Scheduled time index | `GET /api/appointments` orders by scheduled time. `GET /api/dashboard/summary` uses a date range to count today's scheduled appointments. |
+| Appointment exclusion constraint | `POST /api/appointments` and `PATCH /api/appointments/:id` return `409` if a scheduled appointment would use the same doctor and start time as another scheduled appointment. |
+
+The appointment rule compares the recorded start time because appointments have a single timestamp. If an existing database already has duplicate scheduled slots, resolve those records before rerunning `db/indexes.sql`. PostgreSQL may choose a sequential scan on the small demo dataset.
+
+#### Checking other routes
 
 When a page shows an error, check the endpoint directly so you know whether the problem is in the frontend or
 the backend:

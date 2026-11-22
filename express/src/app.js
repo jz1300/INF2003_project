@@ -11,6 +11,27 @@ app.use(express.json({ limit: '1mb' }));
 const corsOrigin = process.env.CORS_ORIGIN?.trim();
 app.use(cors(corsOrigin ? { origin: corsOrigin.split(',').map((origin) => origin.trim()) } : undefined));
 
+const validId = (id) => Number.isInteger(id) && id > 0 && id <= 2147483647;
+
+function visitError(status, message) {
+  return Object.assign(new Error(message), { visitStatus: status });
+}
+
+async function inTransaction(run) {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const result = await run(client);
+    await client.query('COMMIT');
+    return result;
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
 app.get('/api/health', async (_req, res, next) => {
   try {
     await pool.query('SELECT 1');
@@ -25,12 +46,14 @@ app.get('/api/dashboard/summary', async (_req, res, next) => {
     const result = await pool.query(`
       SELECT
         (SELECT COUNT(*) FROM admissions WHERE admission_status='Admitted')::int AS active_admissions,
-        (SELECT COUNT(*) FROM admissions WHERE admission_status='Pending')::int AS pending_admissions,
+        (SELECT COUNT(*) FROM admissions
+         WHERE admission_status='Pending' AND assessed_at IS NOT NULL)::int AS pending_admissions,
         (SELECT COUNT(*) FROM beds WHERE occupancy_status='Available')::int AS available_beds,
         (SELECT COUNT(*) FROM beds)::int AS total_beds,
         (SELECT COUNT(*) FROM appointments
          WHERE appointment_status='Scheduled'
-           AND scheduled_time::date = CURRENT_DATE)::int AS appointments_today,
+           AND scheduled_time >= CURRENT_DATE
+           AND scheduled_time < CURRENT_DATE + 1)::int AS appointments_today,
         (SELECT COUNT(*) FROM operations WHERE operation_status='Scheduled')::int AS scheduled_operations
     `);
     res.json({ ...result.rows[0], vitals_alerts: [] });
@@ -59,7 +82,11 @@ app.get('/api/patients', async (req, res, next) => {
 app.get('/api/patients/:nric/admissions', async (req, res, next) => {
   try {
     const result = await pool.query(
-      'SELECT * FROM admissions WHERE nric=$1 ORDER BY datetime_in DESC',
+      `SELECT a.*, n.nurse_name
+       FROM admissions a
+       LEFT JOIN nurses n ON n.nurse_id=a.nurse_id
+       WHERE a.nric=$1
+       ORDER BY COALESCE(a.datetime_in, a.assessed_at::timestamp) DESC, a.admission_id DESC`,
       [req.params.nric],
     );
     res.json(result.rows);
@@ -86,21 +113,77 @@ app.get('/api/patients/:nric/nurses', async (req, res, next) => {
 
 app.post('/api/triage', async (req, res, next) => {
   try {
-    const { nric, nurse_id } = req.body;
-    if (!nric || !nurse_id) {
-      return res.status(400).json({ error: 'nric and nurse_id are required' });
+    const { nric, nurse_id, reported_condition, assessed_condition, urgency } = req.body ?? {};
+    const patientNric = typeof nric === 'string' ? nric.trim().toUpperCase() : '';
+    if (!/^[STFGM][0-9]{7}[A-Z]$/.test(patientNric) || !validId(nurse_id)) {
+      throw visitError(400, 'Enter a valid NRIC and select a nurse.');
     }
-    await pool.query(
-      'INSERT INTO patientnurses (nric,nurse_id) VALUES ($1,$2) ON CONFLICT DO NOTHING',
-      [nric, nurse_id],
-    );
-    res.status(201).json({
-      nric,
-      nurse_id,
-      reported_condition: req.body.reported_condition,
-      assessed_condition: req.body.assessed_condition,
-      urgency: req.body.urgency,
+    const reported = typeof reported_condition === 'string' ? reported_condition.trim() : '';
+    const assessed = typeof assessed_condition === 'string' ? assessed_condition.trim() : '';
+    if (reported.length < 3 || reported.length > 1000 || assessed.length < 3 || assessed.length > 1000) {
+      throw visitError(400, 'Enter 3 to 1,000 characters for each condition.');
+    }
+    if (!['low', 'medium', 'high', 'critical'].includes(urgency)) {
+      throw visitError(400, 'Select a valid priority.');
+    }
+
+    const visit = await inTransaction(async (client) => {
+      // Lock this patient so two submissions cannot start two visits.
+      const patient = await client.query('SELECT nric FROM patients WHERE nric=$1 FOR NO KEY UPDATE', [patientNric]);
+      if (!patient.rowCount) throw visitError(404, 'Patient not found.');
+      const openVisit = await client.query(
+        `SELECT admission_id FROM admissions WHERE nric=$1
+         AND (admission_status='Admitted'
+           OR (admission_status IN ('Triage','Pending') AND assessed_at IS NOT NULL))`,
+        [patientNric],
+      );
+      if (openVisit.rowCount) throw visitError(409, 'This patient already has an open visit. Refresh to continue it.');
+
+      await client.query(
+        'INSERT INTO patientnurses (nric, nurse_id) VALUES ($1, $2) ON CONFLICT DO NOTHING',
+        [patientNric, nurse_id],
+      );
+      const result = await client.query(
+        `INSERT INTO admissions
+           (nric, admission_status, reported_condition, assessed_condition, urgency, nurse_id, assessed_at)
+         VALUES ($1, 'Triage', $2, $3, $4, $5, CURRENT_TIMESTAMP)
+         RETURNING *`,
+        [patientNric, reported, assessed, urgency, nurse_id],
+      );
+      return result.rows[0];
     });
+    res.status(201).json(visit);
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.patch('/api/admissions/:admissionId/triage-outcome', async (req, res, next) => {
+  try {
+    const admissionId = Number(req.params.admissionId);
+    const status = req.body?.admission_status;
+    if (!validId(admissionId) || !['Pending', 'Closed'].includes(status)) {
+      throw visitError(400, 'Select whether the patient needs admission.');
+    }
+    const result = await pool.query(
+      `UPDATE admissions SET admission_status=$2
+       WHERE admission_id=$1 AND assessed_at IS NOT NULL
+         AND (admission_status='Triage' OR admission_status=$2
+           OR (admission_status='Pending' AND $2='Closed'))
+       RETURNING *`,
+      [admissionId, status],
+    );
+    if (!result.rowCount) throw visitError(409, 'This triage visit is no longer open for a decision.');
+    res.json(result.rows[0]);
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.get('/api/wards/availability', async (_req, res, next) => {
+  try {
+    const result = await pool.query('SELECT * FROM v_ward_occupancy ORDER BY ward_id');
+    res.json(result.rows);
   } catch (error) {
     next(error);
   }
@@ -117,7 +200,8 @@ app.get('/api/admissions', async (req, res, next) => {
        JOIN patients p ON p.nric=a.nric
        LEFT JOIN beds b ON b.bed_id=a.bed_id
        ${where}
-       ORDER BY a.datetime_in DESC`,
+       ${status === 'Pending' ? 'AND a.assessed_at IS NOT NULL' : ''}
+       ORDER BY COALESCE(a.datetime_in, a.assessed_at::timestamp) DESC, a.admission_id DESC`,
       values,
     );
     res.json(result.rows);
@@ -126,18 +210,66 @@ app.get('/api/admissions', async (req, res, next) => {
   }
 });
 
+app.post('/api/admissions', async (req, res, next) => {
+  try {
+    const { admission_id, bed_id } = req.body ?? {};
+    if (!validId(admission_id) || !validId(bed_id)) {
+      throw visitError(400, 'Select a visit waiting for admission and an available bed.');
+    }
+    const admission = await inTransaction(async (client) => {
+      const visit = await client.query(
+        'SELECT * FROM admissions WHERE admission_id=$1 FOR UPDATE',
+        [admission_id],
+      );
+      const current = visit.rows[0];
+      if (!current) throw visitError(404, 'Visit not found.');
+      if (current.admission_status === 'Admitted' && current.bed_id === bed_id) return current;
+      if (current.admission_status !== 'Pending' || !current.assessed_at) {
+        throw visitError(409, 'This visit is no longer waiting for admission.');
+      }
+
+      const beds = await client.query('SELECT * FROM beds WHERE bed_id=$1 FOR UPDATE', [bed_id]);
+      const bed = beds.rows[0];
+      if (!bed) throw visitError(404, 'Bed not found.');
+      if (bed.occupancy_status !== 'Available') throw visitError(409, 'This bed is no longer available.');
+
+      const result = await client.query(
+        `UPDATE admissions SET admission_status='Admitted', bed_id=$2, datetime_in=CURRENT_TIMESTAMP
+         WHERE admission_id=$1 RETURNING *`,
+        [admission_id, bed_id],
+      );
+      return result.rows[0];
+    });
+    res.json(admission);
+  } catch (error) {
+    next(error);
+  }
+});
+
 app.patch('/api/admissions/:admissionId/discharge', async (req, res, next) => {
   try {
+    const admissionId = Number(req.params.admissionId);
+    const datetimeOut = req.body?.datetime_out ?? null;
+    if (!validId(admissionId) || (datetimeOut !== null &&
+        (typeof datetimeOut !== 'string' || !Number.isFinite(Date.parse(datetimeOut))))) {
+      throw visitError(400, 'Enter a valid admission and discharge time.');
+    }
     const result = await pool.query(
       `UPDATE admissions
        SET admission_status='Discharged',
-           datetime_out=COALESCE($2, CURRENT_TIMESTAMP)
-       WHERE admission_id=$1
+           datetime_out=COALESCE($2::timestamptz, CURRENT_TIMESTAMP)
+       WHERE admission_id=$1 AND admission_status='Admitted'
        RETURNING *`,
-      [req.params.admissionId, req.body.datetime_out ?? null],
+      [admissionId, datetimeOut],
     );
-    if (!result.rowCount) return res.status(404).json({ error: 'Admission not found' });
-    res.json(result.rows[0]);
+    if (result.rowCount) return res.json(result.rows[0]);
+
+    const existing = await pool.query('SELECT * FROM admissions WHERE admission_id=$1', [admissionId]);
+    if (!existing.rowCount) throw visitError(404, 'Admission not found.');
+    if (existing.rows[0].admission_status !== 'Discharged') {
+      throw visitError(409, 'Only an admitted patient can be discharged.');
+    }
+    res.json(existing.rows[0]);
   } catch (error) {
     next(error);
   }
@@ -188,6 +320,10 @@ app.get('/api/prescriptions', async (_req, res, next) => {
 app.get('/api/invoices', async (req, res, next) => {
   try {
     const status = req.query.status;
+    const invoiceSource = status === 'Unpaid' || status === 'Partial' || status === 'Outstanding'
+      ? 'v_outstanding_invoices'
+      : 'invoices';
+    const filterByStatus = status && status !== 'Outstanding';
     const result = await pool.query(
       `SELECT i.*, a.nric,
               p.full_name,
@@ -195,7 +331,7 @@ app.get('/api/invoices', async (req, res, next) => {
               COALESCE(pr.procedure_charges,0) AS procedure_charges,
               COALESCE(rx.pharmacy_charges,0) AS pharmacy_charges,
               COALESCE(op.ward_charges,0)+COALESCE(pr.procedure_charges,0)+COALESCE(rx.pharmacy_charges,0) AS total_amount
-       FROM invoices i
+       FROM ${invoiceSource} i
        LEFT JOIN admissions a ON a.admission_id=i.admission_id
        LEFT JOIN patients p ON p.nric=a.nric
        LEFT JOIN (SELECT invoice_id, SUM(cost) ward_charges FROM invoicebeds GROUP BY invoice_id) op
@@ -204,9 +340,9 @@ app.get('/api/invoices', async (req, res, next) => {
          ON pr.invoice_id=i.invoice_id
        LEFT JOIN (SELECT invoice_id, SUM(cost) pharmacy_charges FROM invoiceprescriptions GROUP BY invoice_id) rx
          ON rx.invoice_id=i.invoice_id
-       ${status ? 'WHERE i.payment_status=$1' : ''}
+       ${filterByStatus ? 'WHERE i.payment_status=$1' : ''}
        ORDER BY i.invoice_id`,
-      status ? [status] : [],
+      filterByStatus ? [status] : [],
     );
     res.json(result.rows);
   } catch (error) {
@@ -259,9 +395,12 @@ app.post('/api/invoices', async (req, res, next) => {
     await client.query('BEGIN');
     const invoice = await client.query(
       `INSERT INTO invoices (admission_id,payment_status)
-       VALUES ($1,'Unpaid') RETURNING *`,
+       SELECT admission_id, 'Unpaid' FROM admissions
+       WHERE admission_id=$1 AND admission_status IN ('Admitted','Discharged')
+       RETURNING *`,
       [req.body.admission_id],
     );
+    if (!invoice.rowCount) throw visitError(409, 'Inpatient billing requires an admitted or discharged visit.');
     const invoiceId = invoice.rows[0].invoice_id;
     for (const row of req.body.beds ?? []) {
       await client.query(
@@ -331,6 +470,9 @@ app.get('/api/billing/preview/:admissionId', async (req, res, next) => {
     ]);
     if (!admission.rowCount) return res.status(404).json({ error: 'Admission not found' });
     const admissionRow = admission.rows[0];
+    if (!['Admitted', 'Discharged'].includes(admissionRow.admission_status)) {
+      throw visitError(409, 'Inpatient billing requires an admitted or discharged visit.');
+    }
     const bed = admissionRow.bed_id
       ? (await pool.query('SELECT * FROM beds WHERE bed_id=$1', [admissionRow.bed_id])).rows[0] ?? null
       : null;
@@ -356,6 +498,7 @@ const views = new Set([
   'v_ward_occupancy',
   'v_bed_availability',
   'v_overdue_invoices',
+  'v_outstanding_invoices',
   'mv_invoice_summary',
   'mv_doctor_workload',
 ]);
@@ -395,7 +538,11 @@ app.post('/api/views/mv_doctor_workload/refresh', async (_req, res, next) => {
 app.use('/api', crudRouter);
 
 app.use((error, _req, res, _next) => {
+  if (error.visitStatus) return res.status(error.visitStatus).json({ error: error.message });
   if (error?.code === '23505') return res.status(409).json({ error: 'Duplicate key' });
+  if (error?.code === '23P01' && error.constraint === 'appointments_doctor_slot_exclusion') {
+    return res.status(409).json({ error: 'This doctor already has an appointment at that time.' });
+  }
   if (error?.code === '23503') return res.status(409).json({ error: 'Referenced record does not exist' });
   if (error?.code === '23514' || error?.code === 'check_violation') {
     return res.status(400).json({ error: error.message });

@@ -21,14 +21,15 @@ export type Money = number;
 
 export type BloodType = 'A+' | 'A-' | 'B+' | 'B-' | 'AB+' | 'AB-' | 'O+' | 'O-';
 export type OccupancyStatus = 'Available' | 'Occupied' | 'Maintenance';
-export type AdmissionStatus = 'Admitted' | 'Discharged' | 'Pending';
+export type AdmissionStatus = 'Triage' | 'Pending' | 'Admitted' | 'Discharged' | 'Closed';
+export type TriageUrgency = 'low' | 'medium' | 'high' | 'critical';
 export type AppointmentStatus = 'Scheduled' | 'Completed' | 'Cancelled' | 'No-show';
 export type OperationStatus = 'Scheduled' | 'In Progress' | 'Completed' | 'Cancelled';
 export type PaymentStatus = 'Unpaid' | 'Partial' | 'Paid';
 
 export const BLOOD_TYPES: BloodType[] = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
 export const OCCUPANCY_STATUSES: OccupancyStatus[] = ['Available', 'Occupied', 'Maintenance'];
-export const ADMISSION_STATUSES: AdmissionStatus[] = ['Admitted', 'Discharged', 'Pending'];
+export const ADMISSION_STATUSES: AdmissionStatus[] = ['Triage', 'Pending', 'Admitted', 'Discharged', 'Closed'];
 export const APPOINTMENT_STATUSES: AppointmentStatus[] = ['Scheduled', 'Completed', 'Cancelled', 'No-show'];
 export const OPERATION_STATUSES: OperationStatus[] = ['Scheduled', 'In Progress', 'Completed', 'Cancelled'];
 export const PAYMENT_STATUSES: PaymentStatus[] = ['Unpaid', 'Partial', 'Paid'];
@@ -83,9 +84,14 @@ export interface Admission {
   admission_id: number;                  // PK
   nric: string;                          // FK → patients
   bed_id: number | null;                 // FK → beds
-  datetime_in: ISODateTime;
+  datetime_in: ISODateTime | null;        // null until admitted
   datetime_out: ISODateTime | null;      // null until discharged
   admission_status: AdmissionStatus;
+  reported_condition: string | null;
+  assessed_condition: string | null;
+  urgency: TriageUrgency | null;
+  nurse_id: number | null;
+  assessed_at: ISODateTime | null;
 }
 
 /** appointments */

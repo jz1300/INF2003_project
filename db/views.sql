@@ -50,11 +50,14 @@ WHERE i.payment_status <> 'Paid'
   AND a.admission_status = 'Discharged'
   AND a.datetime_out < CURRENT_TIMESTAMP - INTERVAL '30 days';
 
-
+CREATE OR REPLACE VIEW v_outstanding_invoices AS
+SELECT invoice_id, admission_id, payment_status
+FROM invoices
+WHERE payment_status IN ('Unpaid', 'Partial');
 
 -- MATERIALIZED VIEWS
 
-CREATE MATERIALIZED VIEW mv_invoice_summary AS
+CREATE MATERIALIZED VIEW IF NOT EXISTS mv_invoice_summary AS
 SELECT
     i.invoice_id, i.admission_id, i.payment_status,
     COALESCE(op.total,0) AS operations_total,
@@ -70,10 +73,10 @@ LEFT JOIN (SELECT invoice_id, SUM(cost) total FROM invoiceappointment   GROUP BY
 WITH DATA;
 
 -- Required for REFRESH ... CONCURRENTLY (also lets the planner index it)
-CREATE UNIQUE INDEX uq_mv_invoice_summary_pk
+CREATE UNIQUE INDEX IF NOT EXISTS uq_mv_invoice_summary_pk
     ON mv_invoice_summary (invoice_id);
 
-CREATE MATERIALIZED VIEW mv_doctor_workload AS
+CREATE MATERIALIZED VIEW IF NOT EXISTS mv_doctor_workload AS
 SELECT
     d.doctor_id, d.doctor_name, d.department,
     COUNT(DISTINCT a.appointment_id) FILTER (WHERE a.appointment_status='Scheduled') AS scheduled_appts,
@@ -86,7 +89,7 @@ LEFT JOIN operations   o ON o.doctor_id = d.doctor_id
 GROUP BY d.doctor_id, d.doctor_name, d.department
 WITH DATA;
 
-CREATE UNIQUE INDEX uq_mv_doctor_workload_pk
+CREATE UNIQUE INDEX IF NOT EXISTS uq_mv_doctor_workload_pk
     ON mv_doctor_workload (doctor_id);
 
 

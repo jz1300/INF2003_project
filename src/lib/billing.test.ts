@@ -11,6 +11,7 @@ const preview: BillingPreview = {
     admission_id: 1, nric: 'S1234567D', bed_id: 3, full_name: 'Test Patient', ward_id: 2,
     datetime_in: '2026-10-01T08:00:00Z', datetime_out: '2026-10-03T09:00:00Z',
     admission_status: 'Discharged',
+    reported_condition: null, assessed_condition: null, urgency: null, nurse_id: null, assessed_at: null,
   },
   bed: { bed_id: 3, ward_id: 2, occupancy_status: 'Available' },
   ward: { ward_id: 2, floor: 3, unit: 4, ward_class: 'B1', bed_capacity: 6 },

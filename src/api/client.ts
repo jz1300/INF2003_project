@@ -5,7 +5,7 @@
  */
 import type { ApiErrorBody } from '../types';
 
-export const API_BASE: string = import.meta.env.VITE_API_BASE ?? '/ ';
+export const API_BASE: string = import.meta.env.VITE_API_BASE ?? '/api';
 
 /** Thrown for any non-2xx response; `status` lets callers react to 404 / 409. */
 export class ApiError extends Error {

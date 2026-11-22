@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { hospitalApi } from '../../api/hospitalApi';
 import { useApi } from '../../hooks/useApi';
-import type { ClinicalNote, Patient, TriageUrgency } from '../../types';
+import type { Admission, Patient, TriageUrgency } from '../../types';
 import Button from '../common/Button';
 import Field from '../common/Field';
 import Notice from '../common/Notice';
@@ -12,13 +12,9 @@ const URGENCIES: TriageUrgency[] = ['low', 'medium', 'high', 'critical'];
 
 interface TriageFormProps {
   patient: Patient;
-  onDone: (note: ClinicalNote) => void;
+  onDone: (visit: Admission) => void;
 }
 
-/**
- * Initial triage by the responding nurse: reported vs assessed condition + urgency.
- * The API assigns the nurse to the patient (PostgreSQL) and saves a triage note (MongoDB).
- */
 export default function TriageForm({ patient, onDone }: TriageFormProps) {
   const nurses = useApi(() => hospitalApi.listNurses(), []);
   const [nurseId, setNurseId] = useState('');
@@ -30,17 +26,18 @@ export default function TriageForm({ patient, onDone }: TriageFormProps) {
 
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (!urgency) return;
     setSaving(true);
     setError(null);
     try {
-      const note = await hospitalApi.createTriage({
+      const visit = await hospitalApi.createTriage({
         nric: patient.nric,
         nurse_id: Number(nurseId),
         reported_condition: reported.trim(),
         assessed_condition: assessed.trim(),
-        urgency: urgency as TriageUrgency,
+        urgency,
       });
-      onDone(note);
+      onDone(visit);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -64,7 +61,7 @@ export default function TriageForm({ patient, onDone }: TriageFormProps) {
             </select>
           </Field>
           <fieldset className={form.choices}>
-            <legend>Urgency</legend>
+            <legend>Priority</legend>
             <div className={form.choiceRow}>
               {URGENCIES.map((u) => (
                 <label key={u} className={form.choice}>
