@@ -81,7 +81,7 @@ export default function PatientRecordPage() {
   const p = patient.data;
   const isAdmitted = (admissions.data ?? []).some((a) => a.admission_status === 'Admitted');
   const waitingVisit = admissions.data?.find((a) => a.admission_status === 'Pending' && a.assessed_at);
-  const assessments = admissions.data?.filter((a) => a.assessed_at) ?? [];
+  const assessments = admissions.data?.filter((a) => a.assessed_at && a.assessed_condition !== null) ?? [];
 
   return (
     <>

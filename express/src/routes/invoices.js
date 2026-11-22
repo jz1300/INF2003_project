@@ -1,12 +1,17 @@
 // Invoices: list with totals, detail, create (one transaction), payment update
 import { Router } from 'express';
 import { pool } from '../db.js';
+import { hideStaffAssessment, visitError } from '../admission-utils.js';
 
 export const router = Router();
 
 router.get('/', async (req, res, next) => {
   try {
     const status = req.query.status;
+    const invoiceSource = ['Unpaid', 'Partial', 'Outstanding'].includes(status)
+      ? 'v_outstanding_invoices'
+      : 'invoices';
+    const filterByStatus = status && status !== 'Outstanding';
     const result = await pool.query(
       `SELECT i.*, a.nric,
               p.full_name,
@@ -14,7 +19,7 @@ router.get('/', async (req, res, next) => {
               COALESCE(pr.procedure_charges,0) AS procedure_charges,
               COALESCE(rx.pharmacy_charges,0) AS pharmacy_charges,
               COALESCE(op.ward_charges,0)+COALESCE(pr.procedure_charges,0)+COALESCE(rx.pharmacy_charges,0) AS total_amount
-       FROM invoices i
+       FROM ${invoiceSource} i
        LEFT JOIN admissions a ON a.admission_id=i.admission_id
        LEFT JOIN patients p ON p.nric=a.nric
        LEFT JOIN (SELECT invoice_id, SUM(cost) ward_charges FROM invoicebeds GROUP BY invoice_id) op
@@ -23,9 +28,9 @@ router.get('/', async (req, res, next) => {
          ON pr.invoice_id=i.invoice_id
        LEFT JOIN (SELECT invoice_id, SUM(cost) pharmacy_charges FROM invoiceprescriptions GROUP BY invoice_id) rx
          ON rx.invoice_id=i.invoice_id
-       ${status ? 'WHERE i.payment_status=$1' : ''}
+       ${filterByStatus ? 'WHERE i.payment_status=$1' : ''}
        ORDER BY i.invoice_id`,
-      status ? [status] : [],
+      filterByStatus ? [status] : [],
     );
     res.json(result.rows);
   } catch (error) {
@@ -62,7 +67,7 @@ router.get('/:invoiceId', async (req, res, next) => {
     if (!invoice.rowCount) return res.status(404).json({ error: 'Invoice not found' });
     res.json({
       ...invoice.rows[0],
-      admission: admission.rows[0] ?? null,
+      admission: hideStaffAssessment(admission.rows[0] ?? null, req.user),
       operations: operations.rows,
       prescriptions: prescriptions.rows,
       beds: beds.rows,
@@ -78,9 +83,12 @@ router.post('/', async (req, res, next) => {
     await client.query('BEGIN');
     const invoice = await client.query(
       `INSERT INTO invoices (admission_id,payment_status)
-       VALUES ($1,'Unpaid') RETURNING *`,
+       SELECT admission_id, 'Unpaid' FROM admissions
+       WHERE admission_id=$1 AND admission_status IN ('Admitted','Discharged')
+       RETURNING *`,
       [req.body.admission_id],
     );
+    if (!invoice.rowCount) throw visitError(409, 'Inpatient billing requires an admitted or discharged visit.');
     const invoiceId = invoice.rows[0].invoice_id;
     for (const row of req.body.beds ?? []) {
       await client.query(

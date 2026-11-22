@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { hospitalApi } from '../../api/hospitalApi';
 import { useApi } from '../../hooks/useApi';
+import { getSession } from '../../auth/session';
 import type { Admission, Patient, TriageUrgency } from '../../types';
 import Button from '../common/Button';
 import Field from '../common/Field';
@@ -17,7 +18,10 @@ interface TriageFormProps {
 
 export default function TriageForm({ patient, onDone }: TriageFormProps) {
   const nurses = useApi(() => hospitalApi.listNurses(), []);
+  const user = getSession()?.user;
+  const ownNurse = user?.role === 'nurse';
   const [nurseId, setNurseId] = useState('');
+  const selectedNurseId = ownNurse ? String(user.nurse_id ?? '') : nurseId;
   const [reported, setReported] = useState('');
   const [assessed, setAssessed] = useState('');
   const [urgency, setUrgency] = useState<TriageUrgency | ''>('');
@@ -26,13 +30,13 @@ export default function TriageForm({ patient, onDone }: TriageFormProps) {
 
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (!urgency) return;
+    if (!urgency || !selectedNurseId) return;
     setSaving(true);
     setError(null);
     try {
       const visit = await hospitalApi.createTriage({
         nric: patient.nric,
-        nurse_id: Number(nurseId),
+        nurse_id: Number(selectedNurseId),
         reported_condition: reported.trim(),
         assessed_condition: assessed.trim(),
         urgency,
@@ -53,7 +57,7 @@ export default function TriageForm({ patient, onDone }: TriageFormProps) {
         <StatusMessage loading={nurses.loading} error={nurses.error} />
         <div className={form.grid}>
           <Field label="Responding nurse">
-            <select required value={nurseId} onChange={(e) => setNurseId(e.target.value)}>
+            <select required disabled={ownNurse} value={selectedNurseId} onChange={(e) => setNurseId(e.target.value)}>
               <option value="">Select…</option>
               {(nurses.data ?? []).map((n) => (
                 <option key={n.nurse_id} value={n.nurse_id}>{n.nurse_name}{n.ward_id !== null ? ` (ward ${n.ward_id})` : ''}</option>

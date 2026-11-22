@@ -8,13 +8,8 @@ import type {
   Admission, AdmissionStatus, AdmissionWithPatient, AdmitRequest, Appointment, AssignedNurse, Bed,
   BillingPreview, ClinicalNote, DashboardSummary, DischargeRequest, Doctor, DoctorWardRow, Invoice,
   InvoiceDetail, InvoiceSummary, NewInvoiceRequest, NewPatient, Nurse, Operation, Patient,
-<<<<<<< HEAD
   PatientAdmission, PatientUpdate, PaymentRequest, PaymentStatus, Prescription, TelemetryReading, TriageRequest, Ward,
-  DoctorWorkload, WardAvailability,
-=======
-  PatientUpdate, PaymentRequest, PaymentStatus, Prescription, TelemetryReading, TriageRequest, Ward,
-  DoctorWorkload, AuthUser, LoginRequest, LoginResponse,
->>>>>>> origin/main
+  DoctorWorkload, WardAvailability, AuthUser, LoginRequest, LoginResponse,
 } from '../types';
 
 const enc = encodeURIComponent;

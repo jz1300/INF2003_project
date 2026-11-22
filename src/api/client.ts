@@ -7,12 +7,9 @@ import type { ApiErrorBody } from '../types';
 import { clearSession, getSession } from '../auth/session';
 
 export const API_BASE: string = import.meta.env.VITE_API_BASE ?? '/api';
-<<<<<<< HEAD
-=======
 
 /** Where the login page lives; the client sends the user there when the API says 401. */
 export const LOGIN_PATH = '/login';
->>>>>>> origin/main
 
 /** Thrown for any non-2xx response; `status` lets callers react to 404 / 409. */
 export class ApiError extends Error {

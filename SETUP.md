@@ -74,6 +74,8 @@ Open **<http://localhost:5173>**. To stop the server, press `Ctrl + C`.
 
 ### Connecting to the backend
 
+Follow the [Express setup guide](express/README.md) to install backend dependencies, configure login, and start the API.
+
 The frontend has **no data of its own**. Everything comes from the team's Express API, which reads PostgreSQL
 (and MongoDB for vitals and clinical notes).
 

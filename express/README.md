@@ -111,8 +111,8 @@ Invoke-RestMethod http://localhost:3000/api/patients -Headers @{ Authorization =
     filters: `q` (keyword search), `note_type`, `author_role`, `author_id`, `admission_id`, `limit`.
   - `GET`, `PATCH` and `DELETE /api/notes/:id`. PATCH changes only `content` and `admission_id`.
   - `POST /api/notes` with body `{ nric, author_role, author_id, note_type, content, admission_id? }`.
-  - `POST /api/triage` assigns the nurse in `patientnurses` and saves a triage note in one step.
-    If the note can't be saved, the nurse assignment is rolled back.
+  - `POST /api/triage` creates a PostgreSQL visit with its assessment and assigns the nurse in
+    `patientnurses` in the same transaction. MongoDB remains available for clinical notes.
 
 - Vitals threshold alerts (MongoDB `Telemetry_Collection`, `src/routes/alerts.js`).
   A reading is an alert when a vital is below `min` or above `max` in
