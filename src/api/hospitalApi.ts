@@ -8,13 +8,22 @@ import type {
   Admission, AdmissionStatus, AdmissionWithPatient, AdmitRequest, Appointment, AssignedNurse, Bed,
   BillingPreview, ClinicalNote, DashboardSummary, DischargeRequest, Doctor, DoctorWardRow, Invoice,
   InvoiceDetail, InvoiceSummary, NewInvoiceRequest, NewPatient, Nurse, Operation, Patient,
+<<<<<<< HEAD
   PatientAdmission, PatientUpdate, PaymentRequest, PaymentStatus, Prescription, TelemetryReading, TriageRequest, Ward,
   DoctorWorkload, WardAvailability,
+=======
+  PatientUpdate, PaymentRequest, PaymentStatus, Prescription, TelemetryReading, TriageRequest, Ward,
+  DoctorWorkload, AuthUser, LoginRequest, LoginResponse,
+>>>>>>> origin/main
 } from '../types';
 
 const enc = encodeURIComponent;
 
 export const hospitalApi = {
+  /* Login (the token is attached to every request by client.ts) */
+  login: (l: LoginRequest) => api.post<LoginResponse>('/auth/login', l),
+  getCurrentUser: () => api.get<AuthUser>('/auth/me'),
+
   /* Dashboard */
   getDashboardSummary: () => api.get<DashboardSummary>('/dashboard/summary'),
 
@@ -59,6 +68,8 @@ export const hospitalApi = {
   listAppointments: () => api.get<Appointment[]>('/appointments'),
   listOperations: () => api.get<Operation[]>('/operations'),
   listPrescriptions: () => api.get<Prescription[]>('/prescriptions'),
+  createPrescription: (p: { nric: string; doctor_id: number; medication: string }) =>
+    api.post<Prescription>('/prescriptions', p),
 
   /* Invoices */
   listInvoices: (status?: PaymentStatus | '') => api.get<InvoiceSummary[]>(`/invoices${qs({ status })}`),
