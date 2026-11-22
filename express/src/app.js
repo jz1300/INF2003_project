@@ -51,7 +51,11 @@ app.use('/api/views', viewsRouter);
 app.use('/api', crudRouter);
 
 app.use((error, _req, res, _next) => {
+  if (error?.visitStatus) return res.status(error.visitStatus).json({ error: error.message });
   if (error?.code === '23505') return res.status(409).json({ error: 'Duplicate key' });
+  if (error?.code === '23P01' && error.constraint === 'appointments_doctor_slot_exclusion') {
+    return res.status(409).json({ error: 'This doctor already has an appointment at that time.' });
+  }
   if (error?.code === '23503') return res.status(409).json({ error: 'Referenced record does not exist' });
   if (error?.code === '23514' || error?.code === 'check_violation') {
     return res.status(400).json({ error: error.message });

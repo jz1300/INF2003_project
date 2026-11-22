@@ -1,5 +1,7 @@
 
--- Keep beds.occupancy_status in sync with admissions
+BEGIN;
+
+-- Keep beds.occupancy_status in sync with admissions.
 
 CREATE OR REPLACE FUNCTION fn_sync_bed_from_admission() RETURNS TRIGGER AS $$
 DECLARE
@@ -10,20 +12,24 @@ DECLARE
                        AND NEW.admission_status='Admitted'
                        AND NEW.bed_id IS NOT NULL);
 BEGIN
-  -- free the old bed if it changed / admission ended
-  IF old_occ AND (TG_OP='DELETE' OR NOT new_occ OR NEW.bed_id <> OLD.bed_id) THEN
+  -- Check again after locking the bed in case another discharge just completed.
+  IF old_occ AND (TG_OP='DELETE' OR NOT new_occ OR NEW.bed_id IS DISTINCT FROM OLD.bed_id) THEN
+    PERFORM 1 FROM beds WHERE bed_id = OLD.bed_id FOR UPDATE;
     UPDATE beds SET occupancy_status='Available'
-    WHERE bed_id = OLD.bed_id AND occupancy_status='Occupied';
+    WHERE bed_id = OLD.bed_id AND occupancy_status='Occupied'
+      AND NOT EXISTS (
+        SELECT 1 FROM admissions WHERE bed_id = OLD.bed_id AND admission_status='Admitted'
+      );
   END IF;
   -- occupy the new bed
-  IF new_occ AND (TG_OP='INSERT' OR NOT old_occ OR NEW.bed_id <> OLD.bed_id) THEN
+  IF new_occ AND (TG_OP='INSERT' OR NOT old_occ OR NEW.bed_id IS DISTINCT FROM OLD.bed_id) THEN
     UPDATE beds SET occupancy_status='Occupied' WHERE bed_id = NEW.bed_id;
   END IF;
   RETURN NULL;
 END;
 $$ LANGUAGE plpgsql;
 
-CREATE TRIGGER trg_admissions_bed_status
+CREATE OR REPLACE TRIGGER trg_admissions_bed_status
 AFTER INSERT OR UPDATE OR DELETE ON admissions
 FOR EACH ROW EXECUTE FUNCTION fn_sync_bed_from_admission();
 
@@ -41,16 +47,17 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 
-CREATE TRIGGER trg_admission_discharge_time
+CREATE OR REPLACE TRIGGER trg_admission_discharge_time
 BEFORE INSERT OR UPDATE ON admissions
 FOR EACH ROW EXECUTE FUNCTION fn_admission_discharge_time();
 
 
 
--- Enfore ward capacity
+-- Check availability and ward capacity when assigning an inpatient bed.
 CREATE OR REPLACE FUNCTION fn_admission_ward_capacity() RETURNS TRIGGER AS $$
 DECLARE
   ward_of_bed  INT;
+  bed_status   VARCHAR(11);
   capacity     INT;
   current_cnt  INT;
 BEGIN
@@ -58,9 +65,26 @@ BEGIN
     RETURN NEW;
   END IF;
 
-  SELECT b.ward_id, w.bed_capacity INTO ward_of_bed, capacity
-  FROM beds b JOIN wards w ON w.ward_id = b.ward_id
-  WHERE b.bed_id = NEW.bed_id;
+  IF TG_OP = 'UPDATE' AND OLD.admission_status = 'Admitted' AND OLD.bed_id = NEW.bed_id THEN
+    RETURN NEW;
+  END IF;
+
+  SELECT ward_id, occupancy_status INTO ward_of_bed, bed_status
+  FROM beds WHERE bed_id = NEW.bed_id FOR UPDATE;
+  IF NOT FOUND THEN
+    RETURN NEW; -- The foreign key reports an unknown bed.
+  END IF;
+
+  IF bed_status <> 'Available' OR EXISTS (
+    SELECT 1 FROM admissions WHERE bed_id = NEW.bed_id AND admission_status = 'Admitted'
+  ) THEN
+    RAISE EXCEPTION 'Bed % is not available', NEW.bed_id
+      USING ERRCODE = 'check_violation';
+  END IF;
+
+  -- Serialize assignments to different beds in the same ward.
+  SELECT bed_capacity INTO capacity
+  FROM wards WHERE ward_id = ward_of_bed FOR NO KEY UPDATE;
 
   SELECT COUNT(*) INTO current_cnt
   FROM admissions a JOIN beds b ON b.bed_id = a.bed_id
@@ -77,7 +101,7 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 
-CREATE TRIGGER trg_admission_ward_capacity
+CREATE OR REPLACE TRIGGER trg_admission_ward_capacity
 BEFORE INSERT OR UPDATE OF bed_id, admission_status ON admissions
 FOR EACH ROW EXECUTE FUNCTION fn_admission_ward_capacity();
 
@@ -100,22 +124,28 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 
+DROP TRIGGER IF EXISTS trg_invoiceappointment_patient ON invoiceappointment;
 CREATE CONSTRAINT TRIGGER trg_invoiceappointment_patient
 AFTER INSERT OR UPDATE ON invoiceappointment
 DEFERRABLE INITIALLY DEFERRED
 FOR EACH ROW EXECUTE FUNCTION fn_validate_invoice_appointment_patient();
 
+DROP TRIGGER IF EXISTS trg_invoice_patient ON invoices;
 CREATE CONSTRAINT TRIGGER trg_invoice_patient
 AFTER UPDATE OF admission_id ON invoices
 DEFERRABLE INITIALLY DEFERRED
 FOR EACH ROW EXECUTE FUNCTION fn_validate_invoice_appointment_patient();
 
+DROP TRIGGER IF EXISTS trg_admission_invoiceappointment_patient ON admissions;
 CREATE CONSTRAINT TRIGGER trg_admission_invoiceappointment_patient
 AFTER UPDATE OF nric ON admissions
 DEFERRABLE INITIALLY DEFERRED
 FOR EACH ROW EXECUTE FUNCTION fn_validate_invoice_appointment_patient();
 
+DROP TRIGGER IF EXISTS trg_appointment_invoice_patient ON appointments;
 CREATE CONSTRAINT TRIGGER trg_appointment_invoice_patient
 AFTER UPDATE OF nric ON appointments
 DEFERRABLE INITIALLY DEFERRED
 FOR EACH ROW EXECUTE FUNCTION fn_validate_invoice_appointment_patient();
+
+COMMIT;

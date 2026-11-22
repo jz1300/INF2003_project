@@ -13,12 +13,12 @@ interface PatientSummaryProps {
   admissions?: Admission[] | null;
 }
 
-/** The admission that describes the patient now: an 'Admitted' one first, then the newest. */
+/** The API supplies visits newest first. Prefer the patient's open visit. */
 export function currentAdmission(admissions: Admission[]): Admission | null {
-  const admitted = admissions.filter((a) => a.admission_status === 'Admitted');
-  const pool = admitted.length > 0 ? admitted : admissions;
-  return pool.reduce<Admission | null>(
-    (latest, a) => (!latest || Date.parse(a.datetime_in) > Date.parse(latest.datetime_in) ? a : latest), null);
+  return admissions.find((a) => a.admission_status === 'Admitted')
+    ?? admissions.find((a) => a.assessed_at && (a.admission_status === 'Triage' || a.admission_status === 'Pending'))
+    ?? admissions[0]
+    ?? null;
 }
 
 /** Read-only patient details as a definition list. */
@@ -32,10 +32,14 @@ export default function PatientSummary({ patient, admissions }: PatientSummaryPr
   ];
   if (admissions !== undefined) {
     rows.push({
-      term: 'Current admission',
+      term: 'Visit status',
       value: current
-        ? <><StatusBadge status={current.admission_status} /> {current.bed_id !== null && `bed ${current.bed_id} · `}since {formatDateTime(current.datetime_in)}</>
-        : <StatusBadge status={null} emptyLabel="never admitted" />,
+        ? <><StatusBadge status={current.admission_status} />
+            {current.bed_id !== null && ` · bed ${current.bed_id}`}
+            {(current.datetime_out ?? current.datetime_in ?? current.assessed_at)
+              && ` · ${formatDateTime(current.datetime_out ?? current.datetime_in ?? current.assessed_at)}`}
+          </>
+        : <StatusBadge status={null} emptyLabel="No visits" />,
     });
   }
   rows.push({ term: 'Pre-existing conditions', value: patient.pre_existing_conditions || 'None recorded', wide: true });

@@ -6,9 +6,6 @@
 //   PATCH  /api/notes/:id        (content / admission_id only; who and what stay fixed)
 //   DELETE /api/notes/:id
 //
-// Also exports postTriage, the POST /api/triage handler: it assigns the nurse
-// to the patient (PostgreSQL patientnurses) and saves a triage note (MongoDB).
-//
 // Document shape = ClinicalNote in src/types/nonRelational.ts. `nric` links to
 // patients.nric; `author_id` is a doctor_id or nurse_id depending on author_role.
 import { Router } from 'express';
@@ -349,57 +346,3 @@ router.delete('/:id', async (req, res, next) => {
     sendMongoError(error, res, next);
   }
 });
-
-// ---------------------------------------------------------------------------
-// POST /api/triage  (body = TriageRequest in src/types/api.ts, response = TriageNote)
-// ---------------------------------------------------------------------------
-export async function postTriage(req, res, next) {
-  const body = isPlainObject(req.body) ? req.body : {};
-  // A logged-in nurse triages as themselves; only an admin may name another nurse.
-  const nurseId = body.nurse_id ?? (req.user?.role === 'nurse' ? req.user.nurse_id : undefined);
-  const { problems, note } = buildNewNote({
-    nric: body.nric,
-    author_role: 'nurse',
-    author_id: nurseId,
-    note_type: 'triage',
-    content: {
-      reported_condition: body.reported_condition,
-      assessed_condition: body.assessed_condition,
-      urgency: body.urgency,
-    },
-  });
-  if (problems.length) {
-    // Report problems using the triage request's own field names.
-    const message = problems.join('; ').replace('author_id', 'nurse_id').replaceAll('content.', '');
-    return res.status(400).json({ error: message });
-  }
-  const notAllowed = authorshipProblem(req.user, note);
-  if (notAllowed) {
-    return res.status(403).json({ error: req.user?.role === 'nurse' ? 'A nurse can only triage as themselves' : notAllowed });
-  }
-
-  // The nurse assignment (PostgreSQL) and the triage note (MongoDB) are saved
-  // together: if the note cannot be written, the assignment is rolled back.
-  let client;
-  let insertedId = null;
-  try {
-    await ensureNotesCollection();
-    client = await pool.connect();
-    await client.query('BEGIN');
-    // Foreign keys reject an unknown patient or nurse (409 via app.js).
-    await client.query(
-      'INSERT INTO patientnurses (nric, nurse_id) VALUES ($1, $2) ON CONFLICT DO NOTHING',
-      [note.nric, note.author_id],
-    );
-    ({ insertedId } = await notes().insertOne(note));
-    await client.query('COMMIT');
-    res.status(201).json({ _id: insertedId, ...note });
-  } catch (error) {
-    if (client) await client.query('ROLLBACK').catch(() => {});
-    // COMMIT failed after the note was written: remove the note so both stores agree.
-    if (insertedId) await notes().deleteOne({ _id: insertedId }).catch(() => {});
-    sendMongoError(error, res, next);
-  } finally {
-    client?.release();
-  }
-}

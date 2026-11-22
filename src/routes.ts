@@ -28,7 +28,7 @@ export const paths = {
   vitalsForPatient: (nric: string) => `/vitals/${encodeURIComponent(nric)}`,
   invoice: (invoiceId: number) => `/billing/${invoiceId}`,
   checkout: (admissionId: number) => `/billing/checkout/${admissionId}`,
-  bedsForPatient: (nric: string) => `/beds?nric=${encodeURIComponent(nric)}`,
+  bedsForPatient: (nric: string, admissionId: number) => `/beds?nric=${encodeURIComponent(nric)}&visit=${admissionId}`,
   triageForPatient: (nric: string) => `/triage/new?nric=${encodeURIComponent(nric)}`,
 };
 

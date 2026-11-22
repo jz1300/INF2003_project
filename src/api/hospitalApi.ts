@@ -8,8 +8,8 @@ import type {
   Admission, AdmissionStatus, AdmissionWithPatient, AdmitRequest, Appointment, AssignedNurse, Bed,
   BillingPreview, ClinicalNote, DashboardSummary, DischargeRequest, Doctor, DoctorWardRow, Invoice,
   InvoiceDetail, InvoiceSummary, NewInvoiceRequest, NewPatient, Nurse, Operation, Patient,
-  PatientUpdate, PaymentRequest, PaymentStatus, Prescription, TelemetryReading, TriageRequest, Ward,
-  DoctorWorkload, AuthUser, LoginRequest, LoginResponse,
+  PatientAdmission, PatientUpdate, PaymentRequest, PaymentStatus, Prescription, TelemetryReading, TriageRequest, Ward,
+  DoctorWorkload, WardAvailability, AuthUser, LoginRequest, LoginResponse,
 } from '../types';
 
 const enc = encodeURIComponent;
@@ -27,22 +27,25 @@ export const hospitalApi = {
   getPatient: (nric: string) => api.get<Patient>(`/patients/${enc(nric)}`),
   createPatient: (p: NewPatient) => api.post<Patient>('/patients', p),
   updatePatient: (nric: string, p: PatientUpdate) => api.put<Patient>(`/patients/${enc(nric)}`, p),
-  listPatientAdmissions: (nric: string) => api.get<Admission[]>(`/patients/${enc(nric)}/admissions`),
+  listPatientAdmissions: (nric: string) => api.get<PatientAdmission[]>(`/patients/${enc(nric)}/admissions`),
   listPatientNurses: (nric: string) => api.get<AssignedNurse[]>(`/patients/${enc(nric)}/nurses`),
 
-  /* Triage (patientnurses row + MongoDB triage note) */
-  createTriage: (t: TriageRequest) => api.post<ClinicalNote>('/triage', t),
+  /* Triage (PostgreSQL admission and nurse assignment) */
+  createTriage: (t: TriageRequest) => api.post<Admission>('/triage', t),
+  setTriageOutcome: (admissionId: number, admission_status: 'Pending' | 'Closed') =>
+    api.patch<Admission>(`/admissions/${admissionId}/triage-outcome`, { admission_status }),
 
   /* Clinical notes (MongoDB) */
   listNotes: (nric: string) => api.get<ClinicalNote[]>(`/notes${qs({ nric })}`),
 
   /* Wards, beds, admissions */
   listWards: () => api.get<Ward[]>('/wards'),
+  listWardAvailability: () => api.get<WardAvailability[]>('/wards/availability'),
   listBeds: () => api.get<Bed[]>('/beds'),
   listAdmissions: (status: AdmissionStatus) =>
     api.get<AdmissionWithPatient[]>(`/admissions${qs({ status })}`),
   admitPatient: (a: AdmitRequest) => api.post<Admission>('/admissions', a),
-  dischargePatient: (admissionId: number, d: DischargeRequest) =>
+  dischargePatient: (admissionId: number, d: DischargeRequest = {}) =>
     api.patch<Admission>(`/admissions/${admissionId}/discharge`, d),
 
   /* Vitals telemetry (MongoDB time-series) */

@@ -9,6 +9,7 @@ const views = new Set([
   'v_ward_occupancy',
   'v_bed_availability',
   'v_overdue_invoices',
+  'v_outstanding_invoices',
   'mv_invoice_summary',
   'mv_doctor_workload',
 ]);

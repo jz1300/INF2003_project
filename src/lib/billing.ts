@@ -58,7 +58,7 @@ export function buildBillableLines(preview: BillingPreview, now: Date = new Date
   const lines: BillableLine[] = [];
   const { admission, ward } = preview;
 
-  if (admission.bed_id !== null && !preview.bed_already_billed) {
+  if (admission.bed_id !== null && admission.datetime_in !== null && !preview.bed_already_billed) {
     const end = admission.datetime_out ?? now.toISOString();
     const days = billableDays(admission.datetime_in, end);
     const wardText = ward ? `ward ${ward.ward_id} (class ${ward.ward_class})` : 'ward unknown';

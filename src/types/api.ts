@@ -4,9 +4,9 @@
  * SQL that builds its response, is listed in API_CONTRACT.md.
  */
 import type {
-  Admission, Bed, ISODateTime, Invoice, Money, Nurse, Operation, PaymentStatus, Prescription, Ward,
+  Admission, Bed, ISODateTime, Invoice, Money, Nurse, Operation, PaymentStatus, Prescription, TriageUrgency, Ward,
 } from './relational';
-import type { TriageUrgency, VitalKey } from './nonRelational';
+import type { VitalKey } from './nonRelational';
 
 /** Error body the API returns on any non-2xx response. */
 export interface ApiErrorBody {
@@ -25,7 +25,7 @@ export interface VitalsAlert {
 
 export interface DashboardSummary {
   active_admissions: number;      // admissions.admission_status = 'Admitted'
-  pending_admissions: number;     // admissions.admission_status = 'Pending'
+  pending_admissions: number;     // assessed visits waiting for a bed
   available_beds: number;         // beds.occupancy_status = 'Available'
   total_beds: number;
   appointments_today: number;     // appointments today with status 'Scheduled'
@@ -39,6 +39,18 @@ export interface DashboardSummary {
 export interface AdmissionWithPatient extends Admission {
   full_name: string;
   ward_id: number | null;         // null when the admission has no bed
+}
+
+export interface PatientAdmission extends Admission {
+  nurse_name: string | null;
+}
+
+export interface WardAvailability extends Ward {
+  total_beds: number;
+  occupied: number;
+  available: number;
+  maintenance: number;
+  free_capacity: number;
 }
 
 /** Nurses assigned to a patient (patientnurses ⋈ nurses). */
@@ -70,13 +82,12 @@ export interface TriageRequest {
 }
 
 export interface AdmitRequest {
-  nric: string;
+  admission_id: number;
   bed_id: number;
-  datetime_in: ISODateTime;
 }
 
 export interface DischargeRequest {
-  datetime_out: ISODateTime;
+  datetime_out?: ISODateTime;
 }
 
 /* ---------- Billing (Step 3) ---------- */

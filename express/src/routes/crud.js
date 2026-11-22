@@ -1,6 +1,7 @@
 // Generic CRUD for every table: GET list, GET one, POST, PUT, PATCH, DELETE
 import { Router } from 'express';
 import { pool } from '../db.js';
+import { hideStaffAssessment } from '../admission-utils.js';
 import { checkBody, checkKeys } from '../validation.js';
 
 export const router = Router();
@@ -104,6 +105,15 @@ function getKeyParams(entity, req) {
   return [entity.key].flat().map((key) => req.params[key]);
 }
 
+router.get('/wards/availability', async (_req, res, next) => {
+  try {
+    const result = await pool.query('SELECT * FROM v_ward_occupancy ORDER BY ward_id');
+    res.json(result.rows);
+  } catch (error) {
+    next(error);
+  }
+});
+
 for (const [name, entity] of Object.entries(entities)) {
   router.get(`/${name}`, async (_req, res, next) => {
     try {
@@ -130,7 +140,8 @@ for (const [name, entity] of Object.entries(entities)) {
       const where = keys.map((key, index) => `${key} = $${index + 1}`).join(' AND ');
       const result = await pool.query(`SELECT * FROM ${entity.table} WHERE ${where}`, values);
       if (!result.rowCount) return res.status(404).json({ error: `${name} not found` });
-      res.json(result.rows[0]);
+      const row = result.rows[0];
+      res.json(name === 'admissions' ? hideStaffAssessment(row, req.user) : row);
     } catch (error) {
       next(error);
     }

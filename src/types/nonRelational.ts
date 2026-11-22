@@ -8,7 +8,7 @@
  *
  * `nric` and `bed_id` link back to PostgreSQL Patient and Bed.
  */
-import type { ISODateTime } from './relational';
+import type { ISODateTime, TriageUrgency } from './relational';
 
 /** Shared tag on every reading — the time-series metaField. */
 export interface TelemetryMeta {
@@ -46,7 +46,6 @@ export type VitalKey = keyof VitalSigns;
 /* ---------- Clinical_Notes_Collection ---------- */
 
 export type NoteAuthorRole = 'doctor' | 'nurse';
-export type TriageUrgency = 'low' | 'medium' | 'high' | 'critical';
 
 interface ClinicalNoteBase {
   _id: string;

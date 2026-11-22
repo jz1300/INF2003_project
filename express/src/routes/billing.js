@@ -1,6 +1,7 @@
 // GET /api/billing/preview/:admissionId: everything the checkout screen needs
 import { Router } from 'express';
 import { pool } from '../db.js';
+import { hideStaffAssessment, visitError } from '../admission-utils.js';
 
 export const router = Router();
 
@@ -31,6 +32,9 @@ router.get('/preview/:admissionId', async (req, res, next) => {
     ]);
     if (!admission.rowCount) return res.status(404).json({ error: 'Admission not found' });
     const admissionRow = admission.rows[0];
+    if (!['Admitted', 'Discharged'].includes(admissionRow.admission_status)) {
+      throw visitError(409, 'Inpatient billing requires an admitted or discharged visit.');
+    }
     const bed = admissionRow.bed_id
       ? (await pool.query('SELECT * FROM beds WHERE bed_id=$1', [admissionRow.bed_id])).rows[0] ?? null
       : null;
@@ -38,7 +42,7 @@ router.get('/preview/:admissionId', async (req, res, next) => {
       ? (await pool.query('SELECT * FROM wards WHERE ward_id=$1', [bed.ward_id])).rows[0] ?? null
       : null;
     res.json({
-      admission: admissionRow,
+      admission: hideStaffAssessment(admissionRow, req.user),
       bed,
       ward,
       operations: operations.rows,

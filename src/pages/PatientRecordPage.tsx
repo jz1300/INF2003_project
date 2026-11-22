@@ -27,11 +27,11 @@ const admissionColumns: Column<Admission>[] = [
   {
     header: 'Billing',
     align: 'right',
-    render: (a) => (a.admission_status === 'Pending'
-      ? '—'
-      : <LinkButton size="sm" variant="ghost" to={paths.checkout(a.admission_id)}>
+    render: (a) => (a.admission_status === 'Admitted' || a.admission_status === 'Discharged'
+      ? <LinkButton size="sm" variant="ghost" to={paths.checkout(a.admission_id)}>
           {a.admission_status === 'Discharged' ? 'Checkout' : 'Interim bill'}
-        </LinkButton>),
+        </LinkButton>
+      : '-'),
   },
 ];
 
@@ -80,6 +80,8 @@ export default function PatientRecordPage() {
   }
   const p = patient.data;
   const isAdmitted = (admissions.data ?? []).some((a) => a.admission_status === 'Admitted');
+  const waitingVisit = admissions.data?.find((a) => a.admission_status === 'Pending' && a.assessed_at);
+  const assessments = admissions.data?.filter((a) => a.assessed_at && a.assessed_condition !== null) ?? [];
 
   return (
     <>
@@ -89,9 +91,12 @@ export default function PatientRecordPage() {
         actions={
           <>
             <LinkButton to={paths.triageForPatient(p.nric)}>Triage</LinkButton>
-            {isAdmitted
-              ? <LinkButton variant="primary" to={paths.vitalsForPatient(p.nric)}>View vitals</LinkButton>
-              : <LinkButton variant="primary" to={paths.bedsForPatient(p.nric)}>Admit</LinkButton>}
+            {isAdmitted && <LinkButton variant="primary" to={paths.vitalsForPatient(p.nric)}>View vitals</LinkButton>}
+            {waitingVisit && (
+              <LinkButton variant="primary" to={paths.bedsForPatient(p.nric, waitingVisit.admission_id)}>
+                Choose a bed
+              </LinkButton>
+            )}
           </>
         }
       />
@@ -114,15 +119,35 @@ export default function PatientRecordPage() {
           )}
         </Panel>
 
-        <Panel title="Admissions">
+        <Panel title="Visit history">
           <StatusMessage loading={admissions.loading} error={admissions.error}
-            isEmpty={admissions.data?.length === 0} emptyText="No admissions." />
+            isEmpty={admissions.data?.length === 0} emptyText="No visits." />
           {admissions.data && admissions.data.length > 0 && (
             <DataTable rows={admissions.data} columns={admissionColumns} rowKey={(a) => a.admission_id} />
           )}
         </Panel>
 
-        <Panel title="Assigned nurses" subtitle="From patientnurses; triage adds the responding nurse">
+        {assessments.length > 0 && (
+          <Panel title="Triage assessments">
+            <ul className={styles.notes}>
+              {assessments.map((visit) => (
+                <li className={styles.note} key={visit.admission_id}>
+                  <div className={styles.noteHead}>
+                    <strong>Visit #{visit.admission_id}</strong>
+                    <StatusBadge status={visit.urgency} />
+                    <span>{visit.nurse_name} · {formatDateTime(visit.assessed_at)}</span>
+                  </div>
+                  <dl className={styles.noteBody}>
+                    <dt>Reported</dt><dd>{visit.reported_condition}</dd>
+                    <dt>Assessed</dt><dd>{visit.assessed_condition}</dd>
+                  </dl>
+                </li>
+              ))}
+            </ul>
+          </Panel>
+        )}
+
+        <Panel title="Assigned nurses">
           <StatusMessage loading={nurses.loading} error={nurses.error}
             isEmpty={nurses.data?.length === 0} emptyText="No nurses assigned." />
           {nurses.data && nurses.data.length > 0 && (
