@@ -16,6 +16,7 @@ import { router as notesRouter } from './routes/notes.js';
 import { router as alertsRouter } from './routes/alerts.js';
 import { router as authRouter } from './routes/auth.js';
 import { authorize, requireLogin, securityHeaders } from './auth.js';
+import { router as vitalsRouter } from './routes/vitals.js';
 
 export const app = express();
 
@@ -48,6 +49,7 @@ app.use('/api/prescriptions', prescriptionsRouter);
 app.use('/api/invoices', invoicesRouter);
 app.use('/api/billing', billingRouter);
 app.use('/api/views', viewsRouter);
+app.use('/api/vitals', vitalsRouter);
 app.use('/api', crudRouter);
 
 app.use((error, _req, res, _next) => {
