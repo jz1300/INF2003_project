@@ -9,8 +9,13 @@ cd express
 npm install
 Copy-Item .env.example .env
 # Edit .env with the PostgreSQL database credentials.
+npm run db:reset      # (re)build the PostgreSQL database from db/load-order.txt; asks first
 npm run dev
 ```
+
+`npm run db:reset` (`scripts/reset-db.js`, HTA 1.4) drops the database named in `PGDATABASE`, creates it again,
+loads schema, seeds, triggers, indexes, views and `security.sql`, and prints the row counts. With Docker
+(`docker compose up -d` in the project folder) the database is loaded on the first start instead; see `SETUP.md`.
 
 The API listens on port 3000 and mounts routes under `/api`.
 `GET /api/health` reports whether PostgreSQL and MongoDB are reachable.
@@ -30,7 +35,8 @@ To add a route: create a file in `src/routes/`, then add one `import` and one
 
 Every route except `GET /api/health` and `POST /api/auth/login` needs a login.
 
-1. **Create the accounts and database roles once.** Run this after `schema.sql`, the seed files,
+1. **Create the accounts and database roles once.** `npm run db:reset` and Docker already do this.
+   To add them to an existing database, run this after `schema.sql`, the seed files,
    `views.sql` and `triggers.sql`, as the database owner:
    ```powershell
    psql -U admin -d INF2003_project -f db/security.sql
@@ -106,6 +112,10 @@ Invoke-RestMethod http://localhost:3000/api/patients -Headers @{ Authorization =
 - Frontend workflows: `/api/dashboard/summary`, `/api/billing/preview/:admissionId`,
   `/api/invoices/:id`, `/api/admissions/:id/discharge`
 - Views: `GET /api/views` and `GET /api/views/:viewName`
+- Wards and staff (HTA 2.4): `GET /api/wards/staffing[?ward_id=3]` returns every ward with its bed counts
+  (`total_beds`, `available`, `occupied`, `maintenance`, `free_capacity`) **and** its staff: `doctors`
+  (from `doctorwards`) and `nurses` (from `nurses.ward_id`), with `doctor_count` / `nurse_count`. It reads the
+  `v_ward_staffing` view (`db/views.sql`); the Wards page shows it. `GET /api/wards/availability` (beds only) is unchanged.
 - Clinical notes (MongoDB `Clinical_Notes_Collection`, `src/routes/notes.js`):
   - `GET /api/notes?nric=S1234567A` lists a patient's notes, newest first. Optional
     filters: `q` (keyword search), `note_type`, `author_role`, `author_id`, `admission_id`, `limit`.
@@ -124,6 +134,41 @@ Invoke-RestMethod http://localhost:3000/api/patients -Headers @{ Authorization =
   - Each alert is `{ nric, bed_id, timestamp, vital, value }`. Readings are accepted in
     the importer's flat format (`patient_id`, `systolic_bp`) and in the frontend's format
     (`metadata.nric`, `bp_systolic`).
+
+- Vitals retention and downsampling (HTA 3.4, MongoDB `Telemetry_Hourly`, `src/routes/vitals-retention.js`).
+  Raw readings are summarised into one document per patient per hour: how many readings, and the
+  average, minimum and maximum of each vital. Old raw readings are then deleted, so the database
+  doesn't keep growing, while the hourly averages stay queryable.
+  - `GET /api/vitals/:nric/hourly?from=&to=` returns a patient's hourly summaries, oldest first,
+    shaped like `TelemetryHourly` in `src/types/nonRelational.ts`:
+    `{ _id, hour, metadata: { nric, bed_id }, sample_count, heart_rate, spo2, bp_systolic, bp_diastolic, temperature, min: {...}, max: {...}, updated_at }`.
+    The five vital fields hold the hourly averages; `min` and `max` hold the lowest and highest reading of each.
+    The Vitals page shows these under **Hourly averages**.
+  - `GET /api/vitals/retention` shows the setting, how many raw readings and hourly summaries
+    are kept (with their oldest and newest times), and what the last run did.
+  - `POST /api/vitals/retention/run` with body `{ "older_than_days": 7 }` runs it now (admin only).
+    Without a body, it uses `RAW_RETENTION_DAYS`.
+
+  The API runs the job every `VITALS_ROLLUP_MINUTES` (default 60). It deletes raw readings only
+  when `RAW_RETENTION_DAYS` is set in `.env`. By default it only summarises, so the demo CSV
+  (readings from March 2026) isn't deleted the first time the API starts.
+
+  Each run:
+  1. Summarises every complete hour that isn't final yet (`$group` by patient and `$dateTrunc` hour,
+     then `$merge` into `Telemetry_Hourly`). Running it again gives the same summaries, not duplicates.
+  2. Deletes raw readings older than the cutoff, rounded down to a whole hour. Those hours were
+     summarised in step 1, so no hour loses its data.
+  3. Records the cutoff. Earlier hours are final: their summaries are never recalculated from partial
+     data. Readings that arrive later for a final hour, for example from running the CSV importer
+     again, are deleted on the next run instead of being added twice.
+
+  Why not a TTL index (`expireAfterSeconds`)? A TTL index deletes readings at a fixed age whether
+  or not they have been summarised, and it can't be held back for the demo data. Doing the
+  summarising and the deleting in one job keeps both under control.
+
+  To demo it: import or simulate readings, run `POST /api/vitals/retention/run` with
+  `{ "older_than_days": 1 }`, then show that `GET /api/vitals/:nric` no longer returns the old raw
+  readings while `GET /api/vitals/:nric/hourly` still has their hourly averages.
 
   The API creates the notes collection, its validation rules and its indexes on first use,
   so it works on a MongoDB installed on Windows as well as in Docker. Set `MONGO_URL`

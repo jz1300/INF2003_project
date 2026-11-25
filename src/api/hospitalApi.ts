@@ -8,8 +8,9 @@ import type {
   Admission, AdmissionStatus, AdmissionWithPatient, AdmitRequest, Appointment, AssignedNurse, Bed,
   BillingPreview, ClinicalNote, DashboardSummary, DischargeRequest, Doctor, DoctorWardRow, Invoice,
   InvoiceDetail, InvoiceSummary, NewInvoiceRequest, NewPatient, Nurse, Operation, Patient,
-  PatientAdmission, PatientUpdate, PaymentRequest, PaymentStatus, Prescription, TelemetryReading, TriageRequest, Ward,
-  DoctorWorkload, WardAvailability, AuthUser, LoginRequest, LoginResponse,
+  PatientAdmission, PatientUpdate, PaymentRequest, PaymentStatus, Prescription, TelemetryHourly, TelemetryReading,
+  TriageRequest, Ward,
+  DoctorWorkload, WardAvailability, WardStaffing, AuthUser, LoginRequest, LoginResponse,
 } from '../types';
 
 const enc = encodeURIComponent;
@@ -41,6 +42,8 @@ export const hospitalApi = {
   /* Wards, beds, admissions */
   listWards: () => api.get<Ward[]>('/wards'),
   listWardAvailability: () => api.get<WardAvailability[]>('/wards/availability'),
+  /** Each ward's free beds plus its doctors and nurses (HTA 2.4). */
+  listWardStaffing: () => api.get<WardStaffing[]>('/wards/staffing'),
   listBeds: () => api.get<Bed[]>('/beds'),
   listAdmissions: (status: AdmissionStatus) =>
     api.get<AdmissionWithPatient[]>(`/admissions${qs({ status })}`),
@@ -51,6 +54,9 @@ export const hospitalApi = {
   /* Vitals telemetry (MongoDB time-series) */
   getVitals: (nric: string, from: string, to: string) =>
     api.get<TelemetryReading[]>(`/vitals/${enc(nric)}${qs({ from, to })}`),
+  /** Hourly averages (HTA 3.4); still there after old raw readings are deleted. */
+  getHourlyVitals: (nric: string, from?: string) =>
+    api.get<TelemetryHourly[]>(`/vitals/${enc(nric)}/hourly${qs({ from })}`),
 
   /* Staff */
   listDoctors: () => api.get<Doctor[]>('/doctors'),

@@ -1,19 +1,24 @@
-import type { TelemetryReading } from '../../types';
-import VitalsChart from './VitalsChart';
+import VitalsChart, { type VitalsPoint } from './VitalsChart';
 import styles from './VitalsPanel.module.css';
 
 interface VitalsPanelProps {
-  readings: TelemetryReading[];
+  /** Raw readings, or hourly averages mapped to { timestamp: hour, ...averages }. */
+  readings: VitalsPoint[];
+  /** Shown over each empty chart. */
+  emptyText?: string;
+  /** Break the lines across gaps longer than this (ms); see VitalsChart. */
+  maxGapMs?: number;
 }
 
 /** The four vitals from the proposal, one chart each (small multiples, never a dual axis). */
-export default function VitalsPanel({ readings }: VitalsPanelProps) {
+export default function VitalsPanel({ readings, emptyText, maxGapMs }: VitalsPanelProps) {
+  const shared = { readings, emptyText, maxGapMs };
   return (
     <div className={styles.grid}>
-      <VitalsChart title="Heart rate (bpm)" readings={readings} vitals={['heart_rate']} />
-      <VitalsChart title="SpO₂ (%)" readings={readings} vitals={['spo2']} />
-      <VitalsChart title="Blood pressure (mmHg)" readings={readings} vitals={['bp_systolic', 'bp_diastolic']} />
-      <VitalsChart title="Temperature (°C)" readings={readings} vitals={['temperature']} />
+      <VitalsChart title="Heart rate (bpm)" vitals={['heart_rate']} {...shared} />
+      <VitalsChart title="SpO₂ (%)" vitals={['spo2']} {...shared} />
+      <VitalsChart title="Blood pressure (mmHg)" vitals={['bp_systolic', 'bp_diastolic']} {...shared} />
+      <VitalsChart title="Temperature (°C)" vitals={['temperature']} {...shared} />
     </div>
   );
 }

@@ -28,7 +28,7 @@ const MAX_LIMIT = 500;
 
 // ---------------------------------------------------------------------------
 // Collection setup: the database itself rejects malformed notes, even ones
-// written outside this API. Keep in sync with /01-init.js (Docker MongoDB).
+// written outside this API. Keep in sync with mongo-init/01-init.js (Docker MongoDB).
 // ---------------------------------------------------------------------------
 const notesValidator = {
   $jsonSchema: {

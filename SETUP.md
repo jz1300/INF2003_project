@@ -10,45 +10,98 @@ shows how to check that each part works. Work through it top to bottom.
 | Tool | Version | Check it with |
 |---|---|---|
 | Node.js (includes npm) | **22.12 or newer** (22 LTS or 24 LTS) | `node -v` |
-| PostgreSQL | 16 (includes `psql` and pgAdmin) | `psql --version` |
+| **Either** Docker Desktop | any recent version | `docker --version` |
+| **or** PostgreSQL + MongoDB installed locally | PostgreSQL 16 (includes `psql` and pgAdmin), MongoDB **7 or newer** | `psql --version` |
+| Python + pymongo (vitals import) | Python 3.10+, then `pip install pymongo` | `py --version` (Windows) / `python3 --version` |
 | A code editor | VS Code recommended | |
 
 If `node -v` prints something older than v22.12, install the current LTS from <https://nodejs.org> and open a
 **new** terminal. If you use `nvm`, run `nvm use` in the project folder (the `.nvmrc` selects Node 22).
 
----
-
-## 2. Load the database
-
-Use a new database for a fresh setup. If your database already contains project data, use the upgrade steps below.
-
-1. Create an empty database, e.g. `INF2003_project`, in pgAdmin or with `createdb`.
-2. Run `db/schema.sql` to create the tables.
-3. Run the seed files **in number order**, from `seed_sql_pg/01_patients.sql` to `15_doctor_wards.sql`, then
-   `99_reset_sequences.sql`. The last file moves the ID counters past the seeded IDs, so new rows don't clash.
-4. Run `db/triggers.sql`, `db/indexes.sql`, and `db/views.sql` after seeding to enable admission checks, appointment conflict checks, and the reporting routes.
-
-With `psql` (replace the user and database name with yours):
-
-```bash
-psql -U postgres -d INF2003_project -f db/schema.sql
-for f in seed_sql_pg/*.sql; do psql -U postgres -d INF2003_project -v ON_ERROR_STOP=1 -f "$f"; done
-psql -U postgres -d INF2003_project -v ON_ERROR_STOP=1 -f db/triggers.sql -f db/indexes.sql -f db/views.sql
-```
-
-On Windows PowerShell:
+Then install the API's packages and create its settings file (the defaults match the Docker databases):
 
 ```powershell
-psql -U postgres -d INF2003_project -f db/schema.sql
-Get-ChildItem seed_sql_pg\*.sql | Sort-Object Name | ForEach-Object { psql -U postgres -d INF2003_project -v ON_ERROR_STOP=1 -f $_.FullName }
-psql -U postgres -d INF2003_project -v ON_ERROR_STOP=1 -f db/triggers.sql -f db/indexes.sql -f db/views.sql
+cd express
+npm install
+Copy-Item .env.example .env      # Mac/Linux: cp .env.example .env
+cd ..
 ```
 
-Both loops sort by file name, so the numbers set the order. Alternatively, run `python db/seed.py`,
-which needs `pip install faker` and the `psql` path inside the script edited. Note that the script *regenerates*
-the data, so the names and IDs will differ from the committed files.
+With a local PostgreSQL, edit `express/.env`: `PGUSER` / `PGPASSWORD` are your PostgreSQL user (e.g. `postgres`),
+and set `AUTH_SECRET` (see `express/README.md`).
+
+---
+
+## 2. Load the databases
+
+Both ways build the same PostgreSQL database from the same list of files, **`db/load-order.txt`**:
+`db/schema.sql`, every seed file in `seed_sql_pg/` in number order (`99_reset_sequences.sql` last, so new rows
+don't clash with seeded IDs), `db/triggers.sql`, `db/indexes.sql`, `db/views.sql` and `db/security.sql`
+(login accounts and database roles).
+
+### Option A: Docker (both databases in one command)
+
+```powershell
+docker compose up -d
+```
+
+On the first start this loads PostgreSQL from `db/load-order.txt` (`postgres-init/00_load_hospital_db.sh`) and
+creates the MongoDB collections (`mongo-init/01-init.js`): `Clinical_Notes_Collection` and `Telemetry_Collection`
+as a **time-series** collection. Check with `docker compose logs postgres`: it ends with `Patients: 50, login accounts: 4`.
+
+PostgreSQL already installed on this computer? It uses port 5432, so copy `env.example` to `.env` (project
+folder), set `PG_PORT=5433`, and set `PGPORT=5433` in `express/.env`.
+
+To rebuild both databases from the files later: `docker compose down -v`, then `docker compose up -d`.
+
+### Option B: PostgreSQL and MongoDB installed locally
+
+PostgreSQL, **one command** (HTA 1.4). It drops the database named in `express/.env` (`PGDATABASE`), creates it
+again and loads every file, then prints the row counts:
+
+```powershell
+cd express
+npm run db:reset
+```
+
+It asks before deleting anything (`npm run db:reset -- --yes` skips the question). No `psql` needed. The
+`PGUSER` in `express/.env` must be allowed to create databases and roles (e.g. `postgres`); if the API uses
+`hospital_app`, put an admin user in `PGADMIN_USER` / `PGADMIN_PASSWORD` instead. Running it again gives a fresh copy.
+
+MongoDB needs no setup step: the API creates its collections and indexes when it starts
+(`Telemetry_Collection` as a time-series collection, the notes and hourly-summary collections with validation rules).
+
+<details>
+<summary>Without npm: the same files with psql</summary>
+
+```powershell
+createdb -U postgres INF2003_project
+Get-Content db\load-order.txt | Where-Object { $_ -and -not $_.StartsWith('#') } |
+  ForEach-Object { Get-ChildItem $_ | Sort-Object Name } |
+  ForEach-Object { psql -U postgres -d INF2003_project -v ON_ERROR_STOP=1 -q -f $_.FullName }
+```
+
+Alternatively, `python db/seed.py` *regenerates* the seed data (needs `pip install faker` and the `psql` path
+inside the script edited), so names and IDs differ from the committed files.
+</details>
 
 Quick check: `SELECT count(*) FROM patients;` should return 50.
+
+### Vitals: import the CSV (both options)
+
+```powershell
+py timeseries/import_vitals.py           # Mac/Linux: python3 timeseries/import_vitals.py
+py timeseries/verify_telemetry.py
+```
+
+The import loads the ~1,000 readings in `timeseries/data/medical_vitals.csv` for 7 seeded patients into
+`Telemetry_Collection` (time-series, in the same shape the API and charts use). Running it again replaces only
+its own readings; live readings from the simulator are kept. `verify_telemetry.py` prints the readings per
+patient and one patient + time-range query. The API serves the same query as
+`GET /api/vitals/:nric?from=&to=`. For live readings, start the API and run `py timeseries/simulate_vitals.py`.
+
+If `Telemetry_Collection` already exists as an ordinary collection from an older setup, the import says so;
+`py timeseries/import_vitals.py --recreate` rebuilds it as a time-series collection (it deletes every reading in it).
 
 ### Upgrade an existing database for triage
 

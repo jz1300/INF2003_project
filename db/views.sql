@@ -29,6 +29,36 @@ FROM wards w
 LEFT JOIN beds b ON b.ward_id = w.ward_id
 GROUP BY w.ward_id, w.floor, w.unit, w.ward_class, w.bed_capacity;
 
+-- HTA 2.4: each ward with its free beds AND its staff, in one query.
+-- Bed counts come from v_ward_occupancy. Doctors come from doctorwards (a doctor can cover
+-- several wards); nurses from nurses.ward_id. The staff lists are subqueries (LATERAL), so
+-- joining two one-to-many tables doesn't multiply the bed counts. A ward with no doctors or
+-- nurses gets an empty list ([]) and a count of 0.
+CREATE OR REPLACE VIEW v_ward_staffing AS
+SELECT
+    o.ward_id, o.floor, o.unit, o.ward_class, o.bed_capacity,
+    o.total_beds, o.occupied, o.available, o.maintenance, o.free_capacity,
+    d.doctor_count, n.nurse_count,
+    d.doctors, n.nurses
+FROM v_ward_occupancy o
+CROSS JOIN LATERAL (
+    SELECT COUNT(*) AS doctor_count,
+           COALESCE(json_agg(json_build_object(
+               'doctor_id', dr.doctor_id, 'doctor_name', dr.doctor_name, 'department', dr.department)
+             ORDER BY dr.doctor_name), '[]'::json) AS doctors
+    FROM doctorwards dw
+    JOIN doctors dr ON dr.doctor_id = dw.doctor_id
+    WHERE dw.ward_id = o.ward_id
+) d
+CROSS JOIN LATERAL (
+    SELECT COUNT(*) AS nurse_count,
+           COALESCE(json_agg(json_build_object(
+               'nurse_id', nu.nurse_id, 'nurse_name', nu.nurse_name, 'contact', nu.contact)
+             ORDER BY nu.nurse_name), '[]'::json) AS nurses
+    FROM nurses nu
+    WHERE nu.ward_id = o.ward_id
+) n;
+
 CREATE OR REPLACE VIEW v_bed_availability AS
 SELECT
     b.bed_id, b.ward_id, w.floor, w.unit, w.ward_class,

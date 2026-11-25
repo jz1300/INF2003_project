@@ -7,6 +7,7 @@ export const router = Router();
 const views = new Set([
   'v_patient_current_admission',
   'v_ward_occupancy',
+  'v_ward_staffing',
   'v_bed_availability',
   'v_overdue_invoices',
   'v_outstanding_invoices',
