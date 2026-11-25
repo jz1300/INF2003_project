@@ -4,7 +4,7 @@
  * SQL that builds its response, is listed in API_CONTRACT.md.
  */
 import type {
-  Admission, Bed, ISODateTime, Invoice, Money, Nurse, Operation, PaymentStatus, Prescription, TriageUrgency, Ward,
+  Admission, Bed, Doctor, ISODateTime, Invoice, Money, Nurse, Operation, PaymentStatus, Prescription, TriageUrgency, Ward,
 } from './relational';
 import type { VitalKey } from './nonRelational';
 
@@ -51,6 +51,14 @@ export interface WardAvailability extends Ward {
   available: number;
   maintenance: number;
   free_capacity: number;
+}
+
+/** GET /wards/staffing (view v_ward_staffing, HTA 2.4): a ward's free beds and its staff. */
+export interface WardStaffing extends WardAvailability {
+  doctor_count: number;
+  nurse_count: number;
+  doctors: Pick<Doctor, 'doctor_id' | 'doctor_name' | 'department'>[];   // via doctorwards
+  nurses: Pick<Nurse, 'nurse_id' | 'nurse_name' | 'contact'>[];          // nurses.ward_id
 }
 
 /** Nurses assigned to a patient (patientnurses ⋈ nurses). */

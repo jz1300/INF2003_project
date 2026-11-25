@@ -32,12 +32,18 @@ export interface TelemetryReading extends VitalSigns {
   metadata: TelemetryMeta;
 }
 
-/** Downsampled hourly average of TelemetryReading. */
+/**
+ * Downsampled hourly average of TelemetryReading (GET /api/vitals/:nric/hourly).
+ * The VitalSigns fields are the averages for the hour. These stay after the raw
+ * readings are deleted by the retention job (HTA 3.4).
+ */
 export interface TelemetryHourly extends VitalSigns {
-  _id: string;
+  _id: string;             // `${nric}|${hour}`
   hour: ISODateTime;       // start of the hour bucket
   metadata: TelemetryMeta;
-  sample_count: number;
+  sample_count: number;    // raw readings in the hour
+  min: VitalSigns;         // lowest reading of each vital in the hour
+  max: VitalSigns;         // highest reading of each vital in the hour
 }
 
 /** Keys the vitals chart can plot. */

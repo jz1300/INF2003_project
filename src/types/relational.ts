@@ -60,6 +60,7 @@ export interface Doctor {
   doctor_name: string;
   department: string | null;
   contact: string | null;
+  resigned_on: ISODate | null;           // the day they left; null = still working (db/staff.sql)
 }
 
 /* ---------- Entities with 1:N dependencies ---------- */
@@ -77,7 +78,13 @@ export interface Nurse {
   nurse_name: string;
   contact: string | null;
   ward_id: number | null;                // FK → wards (null = unassigned)
+  resigned_on: ISODate | null;           // the day they left; null = still working (db/staff.sql)
 }
+
+/** Fields an admin can set when adding or editing staff (HTA 2.4). */
+export type DoctorInput = Pick<Doctor, 'doctor_name' | 'department' | 'contact'>;
+export type NurseInput = Pick<Nurse, 'nurse_name' | 'contact' | 'ward_id'>;
+export type WardInput = Omit<Ward, 'ward_id'>;
 
 /** admissions */
 export interface Admission {

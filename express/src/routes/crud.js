@@ -20,7 +20,7 @@ const entities = {
   doctors: {
     table: 'doctors',
     key: 'doctor_id',
-    columns: ['doctor_name', 'department', 'contact'],
+    columns: ['doctor_name', 'department', 'contact', 'resigned_on'], // resigned_on: db/staff.sql (2.4)
   },
   beds: {
     table: 'beds',
@@ -30,7 +30,7 @@ const entities = {
   nurses: {
     table: 'nurses',
     key: 'nurse_id',
-    columns: ['nurse_name', 'contact', 'ward_id'],
+    columns: ['nurse_name', 'contact', 'ward_id', 'resigned_on'],
   },
   admissions: {
     table: 'admissions',
@@ -114,6 +114,24 @@ router.get('/wards/availability', async (_req, res, next) => {
   }
 });
 
+// HTA 2.4: every ward with its free beds and its staff (doctors and nurses), from v_ward_staffing.
+// Optional ?ward_id=3 for one ward. Defined before the generic /wards/:ward_id routes below.
+router.get('/wards/staffing', async (req, res, next) => {
+  try {
+    const { ward_id: wardId } = req.query;
+    if (wardId !== undefined && !(typeof wardId === 'string' && /^[1-9]\d{0,8}$/.test(wardId))) {
+      return res.status(400).json({ error: 'ward_id must be a positive whole number' });
+    }
+    const result = wardId === undefined
+      ? await pool.query('SELECT * FROM v_ward_staffing ORDER BY ward_id')
+      : await pool.query('SELECT * FROM v_ward_staffing WHERE ward_id = $1', [Number(wardId)]);
+    if (wardId !== undefined && !result.rowCount) return res.status(404).json({ error: 'Ward not found' });
+    res.json(result.rows);
+  } catch (error) {
+    next(error);
+  }
+});
+
 for (const [name, entity] of Object.entries(entities)) {
   router.get(`/${name}`, async (_req, res, next) => {
     try {
@@ -124,7 +142,8 @@ for (const [name, entity] of Object.entries(entities)) {
     }
   });
 
-  const keyPath = [entity.key].flat().map((key) => `/:${key}`).join('/');
+  // e.g. '/:ward_id', or '/:doctor_id/:ward_id' for a two-part key (each part already starts with '/')
+  const keyPath = [entity.key].flat().map((key) => `/:${key}`).join('');
 
   // Reject malformed ids in the URL (e.g. /beds/abc) before any query runs.
   router.all(`/${name}${keyPath}`, (req, res, next) => {

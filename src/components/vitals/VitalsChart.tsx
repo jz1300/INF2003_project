@@ -3,7 +3,7 @@ import {
   type ChartData, type ChartOptions, type ScriptableContext,
 } from 'chart.js';
 import { Line } from 'react-chartjs-2';
-import type { TelemetryReading, VitalKey } from '../../types';
+import type { ISODateTime, VitalKey, VitalSigns } from '../../types';
 import { isOutOfRange, VITAL_LABELS } from '../../lib/vitals';
 import styles from './VitalsChart.module.css';
 
@@ -29,21 +29,35 @@ function breach(vital: VitalKey, ctx: ScriptableContext<'line'>): boolean {
   return p !== undefined && isOutOfRange(vital, p.y);
 }
 
+/** One point in time: a raw TelemetryReading, or an hourly average with `timestamp` = the hour. */
+export type VitalsPoint = VitalSigns & { timestamp: ISODateTime };
+
 interface VitalsChartProps {
   title: string;
-  /** Raw MongoDB time-series documents, any order. Empty array → empty chart. */
-  readings: TelemetryReading[];
+  /** Readings in any order. Empty array → empty chart. */
+  readings: VitalsPoint[];
   /** One line per vital; blood pressure passes both systolic and diastolic. */
   vitals: VitalKey[];
+  /** Shown over an empty chart. */
+  emptyText?: string;
+  /** Break the line where two points are further apart than this (ms), instead of joining them. */
+  maxGapMs?: number;
 }
+
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
  * Line chart of one or more vitals over time.
  * x = timestamp (ms), y = value. Only out-of-range readings get a marker (red, ringed);
  * hovering anywhere shows every series' value at that time.
  */
-export default function VitalsChart({ title, readings, vitals }: VitalsChartProps) {
+export default function VitalsChart({
+  title, readings, vitals, emptyText = 'No readings in this time window', maxGapMs,
+}: VitalsChartProps) {
   const sorted = [...readings].sort((a, b) => Date.parse(a.timestamp) - Date.parse(b.timestamp));
+  // Over more than a day (e.g. hourly averages), the x-axis needs the date as well as the time.
+  const spansDays = sorted.length > 1
+    && Date.parse(sorted[sorted.length - 1].timestamp) - Date.parse(sorted[0].timestamp) > DAY_MS;
 
   const data: ChartData<'line', Point[]> = {
     datasets: vitals.map((vital, i) => ({
@@ -53,7 +67,9 @@ export default function VitalsChart({ title, readings, vitals }: VitalsChartProp
       backgroundColor: SERIES[i % SERIES.length],
       borderWidth: 2,
       tension: 0.25,
-      pointRadius: (ctx: ScriptableContext<'line'>) => (breach(vital, ctx) ? 4 : 0),
+      ...(maxGapMs !== undefined && { spanGaps: maxGapMs }),
+      // With maxGapMs (hourly averages) every point gets a small dot, so an hour on its own still shows.
+      pointRadius: (ctx: ScriptableContext<'line'>) => (breach(vital, ctx) ? 4 : maxGapMs !== undefined ? 2 : 0),
       pointHoverRadius: 5,
       pointBackgroundColor: (ctx: ScriptableContext<'line'>) =>
         breach(vital, ctx) ? CRITICAL : SERIES[i % SERIES.length],
@@ -100,8 +116,9 @@ export default function VitalsChart({ title, readings, vitals }: VitalsChartProp
           color: MUTED,
           font: { family: FONT, size: 11 },
           maxTicksLimit: 6,
-          callback: (value) =>
-            new Date(Number(value)).toLocaleTimeString('en-SG', { hour: '2-digit', minute: '2-digit' }),
+          callback: (value) => (spansDays
+            ? new Date(Number(value)).toLocaleString('en-SG', { day: 'numeric', month: 'short', hour: '2-digit' })
+            : new Date(Number(value)).toLocaleTimeString('en-SG', { hour: '2-digit', minute: '2-digit' })),
         },
       },
       y: {
@@ -118,7 +135,7 @@ export default function VitalsChart({ title, readings, vitals }: VitalsChartProp
       <figcaption className={styles.title}>{title}</figcaption>
       <div className={styles.canvas}>
         <Line data={data} options={options} aria-label={`${title} trend chart`} role="img" />
-        {sorted.length === 0 && <p className={styles.empty}>No readings in this time window</p>}
+        {sorted.length === 0 && <p className={styles.empty}>{emptyText}</p>}
       </div>
     </figure>
   );

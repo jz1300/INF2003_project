@@ -131,7 +131,7 @@ export default function PharmacyPage() {
               required
             >
               <option value="">Select doctor...</option>
-              {(doctors.data ?? []).map((doc) => (
+              {(doctors.data ?? []).filter((doc) => doc.resigned_on === null).map((doc) => (
                 <option key={doc.doctor_id} value={doc.doctor_id}>
                   {doc.doctor_name}
                 </option>

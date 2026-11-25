@@ -41,8 +41,9 @@ const MAX_LIMIT = 1000;
  *   - timeseries/import_vitals.py:   { patient_id, bed_id, systolic_bp, diastolic_bp, ... }
  *   - frontend TelemetryReading:     { metadata: { nric, bed_id }, bp_systolic, bp_diastolic, ... }
  * This stage maps both to one shape so the rest of the query does not care.
+ * Also used by the hourly rollup (routes/vitals-retention.js).
  */
-const NORMALISE = {
+export const NORMALISE = {
   $project: {
     _id: 0,
     nric: { $ifNull: ['$metadata.nric', '$patient_id'] },

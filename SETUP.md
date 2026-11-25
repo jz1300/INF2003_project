@@ -10,45 +10,98 @@ shows how to check that each part works. Work through it top to bottom.
 | Tool | Version | Check it with |
 |---|---|---|
 | Node.js (includes npm) | **22.12 or newer** (22 LTS or 24 LTS) | `node -v` |
-| PostgreSQL | 16 (includes `psql` and pgAdmin) | `psql --version` |
+| **Either** Docker Desktop | any recent version | `docker --version` |
+| **or** PostgreSQL + MongoDB installed locally | PostgreSQL 16 (includes `psql` and pgAdmin), MongoDB **7 or newer** | `psql --version` |
+| Python + pymongo (vitals import) | Python 3.10+, then `pip install pymongo` | `py --version` (Windows) / `python3 --version` |
 | A code editor | VS Code recommended | |
 
 If `node -v` prints something older than v22.12, install the current LTS from <https://nodejs.org> and open a
 **new** terminal. If you use `nvm`, run `nvm use` in the project folder (the `.nvmrc` selects Node 22).
 
----
-
-## 2. Load the database
-
-Use a new database for a fresh setup. If your database already contains project data, use the upgrade steps below.
-
-1. Create an empty database, e.g. `INF2003_project`, in pgAdmin or with `createdb`.
-2. Run `db/schema.sql` to create the tables.
-3. Run the seed files **in number order**, from `seed_sql_pg/01_patients.sql` to `15_doctor_wards.sql`, then
-   `99_reset_sequences.sql`. The last file moves the ID counters past the seeded IDs, so new rows don't clash.
-4. Run `db/triggers.sql`, `db/indexes.sql`, and `db/views.sql` after seeding to enable admission checks, appointment conflict checks, and the reporting routes.
-
-With `psql` (replace the user and database name with yours):
-
-```bash
-psql -U postgres -d INF2003_project -f db/schema.sql
-for f in seed_sql_pg/*.sql; do psql -U postgres -d INF2003_project -v ON_ERROR_STOP=1 -f "$f"; done
-psql -U postgres -d INF2003_project -v ON_ERROR_STOP=1 -f db/triggers.sql -f db/indexes.sql -f db/views.sql
-```
-
-On Windows PowerShell:
+Then install the API's packages and create its settings file (the defaults match the Docker databases):
 
 ```powershell
-psql -U postgres -d INF2003_project -f db/schema.sql
-Get-ChildItem seed_sql_pg\*.sql | Sort-Object Name | ForEach-Object { psql -U postgres -d INF2003_project -v ON_ERROR_STOP=1 -f $_.FullName }
-psql -U postgres -d INF2003_project -v ON_ERROR_STOP=1 -f db/triggers.sql -f db/indexes.sql -f db/views.sql
+cd express
+npm install
+Copy-Item .env.example .env      # Mac/Linux: cp .env.example .env
+cd ..
 ```
 
-Both loops sort by file name, so the numbers set the order. Alternatively, run `python db/seed.py`,
-which needs `pip install faker` and the `psql` path inside the script edited. Note that the script *regenerates*
-the data, so the names and IDs will differ from the committed files.
+With a local PostgreSQL, edit `express/.env`: `PGUSER` / `PGPASSWORD` are your PostgreSQL user (e.g. `postgres`),
+and set `AUTH_SECRET` (see `express/README.md`).
+
+---
+
+## 2. Load the databases
+
+Both ways build the same PostgreSQL database from the same list of files, **`db/load-order.txt`**:
+`db/schema.sql`, every seed file in `seed_sql_pg/` in number order (`99_reset_sequences.sql` last, so new rows
+don't clash with seeded IDs), `db/triggers.sql`, `db/indexes.sql`, `db/views.sql` and `db/security.sql`
+(login accounts and database roles).
+
+### Option A: Docker (both databases in one command)
+
+```powershell
+docker compose up -d
+```
+
+On the first start this loads PostgreSQL from `db/load-order.txt` (`postgres-init/00_load_hospital_db.sh`) and
+creates the MongoDB collections (`mongo-init/01-init.js`): `Clinical_Notes_Collection` and `Telemetry_Collection`
+as a **time-series** collection. Check with `docker compose logs postgres`: it ends with `Patients: 50, login accounts: 4`.
+
+PostgreSQL already installed on this computer? It uses port 5432, so copy `env.example` to `.env` (project
+folder), set `PG_PORT=5433`, and set `PGPORT=5433` in `express/.env`.
+
+To rebuild both databases from the files later: `docker compose down -v`, then `docker compose up -d`.
+
+### Option B: PostgreSQL and MongoDB installed locally
+
+PostgreSQL, **one command** (HTA 1.4). It drops the database named in `express/.env` (`PGDATABASE`), creates it
+again and loads every file, then prints the row counts:
+
+```powershell
+cd express
+npm run db:reset
+```
+
+It asks before deleting anything (`npm run db:reset -- --yes` skips the question). No `psql` needed. The
+`PGUSER` in `express/.env` must be allowed to create databases and roles (e.g. `postgres`); if the API uses
+`hospital_app`, put an admin user in `PGADMIN_USER` / `PGADMIN_PASSWORD` instead. Running it again gives a fresh copy.
+
+MongoDB needs no setup step: the API creates its collections and indexes when it starts
+(`Telemetry_Collection` as a time-series collection, the notes and hourly-summary collections with validation rules).
+
+<details>
+<summary>Without npm: the same files with psql</summary>
+
+```powershell
+createdb -U postgres INF2003_project
+Get-Content db\load-order.txt | Where-Object { $_ -and -not $_.StartsWith('#') } |
+  ForEach-Object { Get-ChildItem $_ | Sort-Object Name } |
+  ForEach-Object { psql -U postgres -d INF2003_project -v ON_ERROR_STOP=1 -q -f $_.FullName }
+```
+
+Alternatively, `python db/seed.py` *regenerates* the seed data (needs `pip install faker` and the `psql` path
+inside the script edited), so names and IDs differ from the committed files.
+</details>
 
 Quick check: `SELECT count(*) FROM patients;` should return 50.
+
+### Vitals: import the CSV (both options)
+
+```powershell
+py timeseries/import_vitals.py           # Mac/Linux: python3 timeseries/import_vitals.py
+py timeseries/verify_telemetry.py
+```
+
+The import loads the ~1,000 readings in `timeseries/data/medical_vitals.csv` for 7 seeded patients into
+`Telemetry_Collection` (time-series, in the same shape the API and charts use). Running it again replaces only
+its own readings; live readings from the simulator are kept. `verify_telemetry.py` prints the readings per
+patient and one patient + time-range query. The API serves the same query as
+`GET /api/vitals/:nric?from=&to=`. For live readings, start the API and run `py timeseries/simulate_vitals.py`.
+
+If `Telemetry_Collection` already exists as an ordinary collection from an older setup, the import says so;
+`py timeseries/import_vitals.py --recreate` rebuilds it as a time-series collection (it deletes every reading in it).
 
 ### Upgrade an existing database for triage
 
@@ -117,7 +170,7 @@ numbers will differ, but the behaviour should be the same.
 
 | # | Do | Expect |
 |---|---|---|
-| 1 | Open `/` | Active admissions **26** (0 assessed visits waiting), Available beds **34** of 60 |
+| 1 | Open `/` | Active admissions **21** (0 assessed visits waiting), Available beds **36** of 60 |
 | 2 | Pick a patient under **Patient vitals trend** | Four charts. They stay empty until MongoDB has readings for that NRIC |
 
 ### Flow 4: Bed board
@@ -125,7 +178,7 @@ numbers will differ, but the behaviour should be the same.
 | # | Do | Expect |
 |---|---|---|
 | 3 | Open `/beds` | Wards 1 to 10, each with "x of 6 available". Ward 5 and ward 10 show "6 beds (capacity 5)" |
-| 4 | Look at beds 30, 38 and 46 | Each lists **two** patients and a red **2 admitted** label (that's how the seed data is) |
+| 4 | Look at any occupied bed, e.g. 30, 38 and 46 | Exactly **one** patient each. The seed data has no double-booked beds; `SELECT * FROM data_consistency();` lists the rules it follows, all with 0 problems |
 | 5 | Look at beds 7, 18 and 28 | Grey **Maintenance** label and no Admit button |
 | 6 | Open **Triage** and find `S0227680N` | The patient summary shows an active admission and the triage form is unavailable |
 
@@ -175,9 +228,9 @@ WHERE (nric, nurse_id) = (SELECT nric, nurse_id FROM admissions WHERE admission_
 
 | # | Do | Expect |
 |---|---|---|
-| 18 | `/billing/3` | Paid receipt: ward $497.94, procedures $8,347.58, pharmacy $156.35, total **$9,001.87** |
-| 19 | `/billing/checkout/14` | "Already invoiced for this admission": #20 ($498.55, Partial) and #37 ($4,039.48, Unpaid). Below that, the items not yet billed |
-| 20 | `/billing`, Payment status = Partial | 9 invoices |
+| 18 | `/billing/4` | Paid receipt for Mary Moore: ward $6,972.00, pharmacy $41.35, total **$7,013.35** |
+| 19 | `/billing/checkout/8` | Adriana Howard, still in bed 57: "Already invoiced for this admission": #7 ($86.00, Paid, an interim pharmacy bill). Below that, the items not yet billed: her completed hernia repair and the bed |
+| 20 | `/billing`, Payment status = Partial | 6 invoices (21 in total; every line belongs to the invoice's own patient) |
 
 ### Other pages
 
@@ -186,7 +239,11 @@ WHERE (nric, nurse_id) = (SELECT nric, nurse_id FROM admissions WHERE admission_
 | 21 | `/operations`, Status = In Progress | 3 operations |
 | 22 | `/appointments`, Status = No-show | 8 appointments |
 | 23 | `/pharmacy` | 60 prescriptions with the prescribing doctor's name |
-| 24 | `/staff` | Doctors with their wards (from `doctorwards`). Nurses with no ward show "Unassigned" |
+| 24 | `/staff` | Doctors with their wards (from `doctorwards`). Nurses with no ward show "Unassigned". Everyone shows **Working** |
+| 24a | As `admin`: **Add doctor**, then **Wards** on the new doctor, tick two wards, **Save wards** | The doctor appears on those wards in `/wards` |
+| 24b | As `admin`: **Mark resigned** on that doctor, confirm | Status **Resigned (today)**; the wards are cleared and `/wards` no longer lists them. `/pharmacy` doesn't offer them as the prescribing doctor |
+| 24c | As `admin`: `/wards` → **Add ward**, then **Add bed** on it | The ward appears; its Beds count goes up by one |
+| 24d | As `frontdesk` or `nurse.obrien`: open `/staff` and `/wards` | Lists only: no Add, Edit or Mark resigned buttons (the API also refuses with 403) |
 | 25 | `/does-not-exist` | "Page not found" inside the normal layout |
 
 ### Testing an endpoint on its own

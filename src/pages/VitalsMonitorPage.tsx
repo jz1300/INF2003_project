@@ -8,6 +8,7 @@ import { breachedVitals, VITAL_LABELS } from '../lib/vitals';
 import { formatDateTime } from '../lib/format';
 import { paths, ROUTES } from '../routes';
 import VitalsPanel from '../components/vitals/VitalsPanel';
+import HourlyVitalsPanel from '../components/vitals/HourlyVitalsPanel';
 import AdmittedPatientPicker from '../components/vitals/AdmittedPatientPicker';
 import TimeWindowSelect from '../components/vitals/TimeWindowSelect';
 import Notice from '../components/common/Notice';
@@ -53,6 +54,7 @@ export default function VitalsMonitorPage() {
                     message={`ALERT at ${formatDateTime(latest.timestamp)}: ${breaches.map((b) => VITAL_LABELS[b]).join(', ')} out of range.`} />
             )}
             <VitalsPanel readings={readings} />
+            <HourlyVitalsPanel nric={nric} />
           </>
         )}
       </Stack>

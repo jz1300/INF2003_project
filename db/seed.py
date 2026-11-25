@@ -100,6 +100,20 @@ MEDICATIONS = ["Paracetamol", "Amoxicillin", "Ibuprofen", "Metformin",
                "Atorvastatin", "Lisinopril", "Omeprazole", "Salbutamol",
                "Insulin", "Warfarin", "Aspirin", "Amlodipine"]
 
+# Prices used on invoices (the schema has no price columns yet, HTA 1.2).
+BED_RATE_PER_DAY = {"A": 498, "B1": 275, "B2": 79, "C": 35}   # by ward class
+OPERATION_PRICE = {"Appendectomy": 4200, "Coronary bypass": 28500, "Cholecystectomy": 5600,
+                   "Knee replacement": 16800, "Cataract surgery": 2600, "Hernia repair": 3900,
+                   "Tonsillectomy": 2300, "Hip replacement": 18200}
+MEDICATION_PRICE = {"Paracetamol": 6.5, "Amoxicillin": 18.4, "Ibuprofen": 9.8, "Metformin": 24.6,
+                    "Atorvastatin": 32.9, "Lisinopril": 21.3, "Omeprazole": 16.75, "Salbutamol": 28.5,
+                    "Insulin": 86, "Warfarin": 19.2, "Aspirin": 5.9, "Amlodipine": 14.8}
+
+# The data follows the rules in db/data_checks.sql (HTA 1.4), which db:reset and Docker check on load:
+#   a bed has at most one admitted patient; a patient has at most one current stay; a patient's
+#   stays don't overlap; bed status matches the admissions; wards stay within capacity; every
+#   invoice line is the invoice patient's own charge; nothing is billed twice.
+
 # =====================================================================
 # 1) GENERATE DATA
 # =====================================================================
@@ -153,34 +167,61 @@ for w in ward_ids:
         bed_ward[bid] = w
         bid += 1
 
-# ---- Admissions (40) — decide statuses first ----
+# ---- Beds: decide which are under maintenance first (never admitted into) ----
+ward_capacity = {w[0]: w[4] for w in wards_rows}
+ward_class = {w[0]: w[3] for w in wards_rows}
+maintenance_beds = {b for b in bed_ids if random.random() < 0.1}
+
+# ---- Admissions (40) ----
+# 'Admitted' = in a bed now; 'Discharged' = a finished stay; 'Pending' = an older visit that
+# was waiting for a bed (no bed, no triage assessment).
 N_ADMISSIONS = 40
+NOW = datetime.now().replace(microsecond=0)
 admissions_rows = []
-occupied_beds = set()
+occupied_beds = set()                   # beds with an admitted patient
+current_patients = set()                # patients with an admitted stay
+stays = {n: [] for n in patient_nrics}  # nric -> [(in, out or None)] of admitted/discharged stays
+admitted_per_ward = {w: 0 for w in ward_ids}
+
+def overlaps(nric, start, end):
+    """True if [start, end) overlaps one of the patient's stays (end None = still in hospital)."""
+    far = datetime.max
+    return any(start < (o or far) and s < (end or far) for s, o in stays[nric])
+
 for i in range(1, N_ADMISSIONS + 1):
-    nric = random.choice(patient_nrics)
-    bed = random.choice(bed_ids)
-    tin = fake.date_time_between(start_date="-60d", end_date="now")
-    status = random.choices(
-        ["Admitted", "Discharged", "Pending"], weights=[6, 3, 1]
-    )[0]
-    if status == "Discharged":
-        tout = tin + timedelta(days=random.randint(1, 14))
-        if tout > datetime.now():
-            tout = datetime.now()
-    else:
-        tout = None
+    status = random.choices(["Admitted", "Discharged", "Pending"], weights=[6, 3, 1])[0]
+    for _ in range(200):  # try until the stay fits the rules
+        nric = random.choice(patient_nrics)
+        tin = fake.date_time_between(start_date="-60d", end_date="-1d").replace(microsecond=0)
+        if status == "Pending":
+            admissions_rows.append([i, nric, None, tin, None, status])
+            break
         if status == "Admitted":
+            free = [b for b in bed_ids if b not in occupied_beds and b not in maintenance_beds
+                    and admitted_per_ward[bed_ward[b]] < ward_capacity[bed_ward[b]]]
+            if nric in current_patients or not free or overlaps(nric, tin, None):
+                continue
+            bed = random.choice(free)
             occupied_beds.add(bed)
-    admissions_rows.append([i, nric, bed, tin, tout, status])
+            current_patients.add(nric)
+            admitted_per_ward[bed_ward[bed]] += 1
+            stays[nric].append((tin, None))
+            admissions_rows.append([i, nric, bed, tin, None, status])
+            break
+        tout = min(tin + timedelta(days=random.randint(1, 14)), NOW)
+        if overlaps(nric, tin, tout):
+            continue
+        bed = random.choice([b for b in bed_ids if b not in maintenance_beds])
+        stays[nric].append((tin, tout))
+        admissions_rows.append([i, nric, bed, tin, tout, status])
+        break
+    else:
+        sys.exit(f"Could not place admission {i} without breaking the rules; lower N_ADMISSIONS")
 
 # ---- Beds with consistent occupancy ----
 beds_rows = []
 for b in bed_ids:
-    if b in occupied_beds:
-        st = "Occupied"
-    else:
-        st = random.choices(["Available", "Maintenance"], weights=[9, 1])[0]
+    st = "Occupied" if b in occupied_beds else "Maintenance" if b in maintenance_beds else "Available"
     beds_rows.append([b, bed_ward[b], st])
 
 # ---- Nurses (30) ----
@@ -227,18 +268,6 @@ for i in range(1, N_OPS + 1):
     ])
 op_ids = [o[0] for o in op_rows]
 
-# ---- Invoices (40) ----
-N_INVOICES = 40
-invoice_rows = []
-adm_ids = [a[0] for a in admissions_rows]
-for i in range(1, N_INVOICES + 1):
-    invoice_rows.append([
-        i,
-        random.choice(adm_ids + [None]),
-        random.choices(["Unpaid", "Partial", "Paid"], weights=[4, 2, 4])[0],
-    ])
-invoice_ids = [inv[0] for inv in invoice_rows]
-
 # ---- Prescriptions (60) ----
 N_RX = 60
 rx_rows = []
@@ -251,19 +280,45 @@ for i in range(1, N_RX + 1):
     ])
 rx_ids = [r[0] for r in rx_rows]
 
+# ---- Invoices and their lines ----
+# One final invoice per discharged stay: the bed for every day of the stay (rate by ward class),
+# plus the patient's completed operations and prescriptions on their last stay if they are no
+# longer in hospital. Every other current stay gets an interim pharmacy invoice; its bed and
+# operations are left for checkout. Every line is the invoice patient's own charge, billed once.
+invoice_rows, io_rows, ip_rows, ib_rows = [], [], [], []
+billed_ops, billed_rx = set(), set()
+by_start = sorted(admissions_rows, key=lambda a: (a[3], a[0]))
+last_discharged = {a[1]: a[0] for a in by_start if a[5] == "Discharged"}
+
+def stay_days(tin, tout):
+    return max(1, -(-int((tout - tin).total_seconds()) // 86400))  # part-days count as whole days
+
+for adm_id, nric, bed, tin, tout, status in by_start:
+    if status == "Discharged":
+        inv = len(invoice_rows) + 1
+        invoice_rows.append([inv, adm_id, random.choices(["Unpaid", "Partial", "Paid"], weights=[2, 2, 6])[0]])
+        ib_rows.append([inv, bed, round(stay_days(tin, tout) * BED_RATE_PER_DAY[ward_class[bed_ward[bed]]], 2)])
+        if nric not in current_patients and last_discharged[nric] == adm_id:
+            for op_id, op_nric, _, proc, _, op_status in op_rows:
+                if op_nric == nric and op_status == "Completed" and op_id not in billed_ops:
+                    billed_ops.add(op_id)
+                    io_rows.append([inv, op_id, OPERATION_PRICE[proc]])
+            for rx_id, rx_nric, _, med in rx_rows:
+                if rx_nric == nric and rx_id not in billed_rx:
+                    billed_rx.add(rx_id)
+                    ip_rows.append([inv, rx_id, MEDICATION_PRICE[med]])
+    elif status == "Admitted" and adm_id % 2 == 0:
+        mine = [r for r in rx_rows if r[1] == nric and r[0] not in billed_rx]
+        if not mine:
+            continue
+        inv = len(invoice_rows) + 1
+        invoice_rows.append([inv, adm_id, random.choice(["Partial", "Paid"])])
+        for rx_id, _, _, med in mine:
+            billed_rx.add(rx_id)
+            ip_rows.append([inv, rx_id, MEDICATION_PRICE[med]])
+invoice_ids = [inv[0] for inv in invoice_rows]
+
 # ---- Junction tables ----
-io_rows = [
-    [inv, op, round(random.uniform(50, 5000), 2)]
-    for inv, op in unique_pairs(invoice_ids, op_ids, 40)
-]
-ip_rows = [
-    [inv, rx, round(random.uniform(5, 200), 2)]
-    for inv, rx in unique_pairs(invoice_ids, rx_ids, 50)
-]
-ib_rows = [
-    [inv, bed, round(random.uniform(50, 500), 2)]
-    for inv, bed in unique_pairs(invoice_ids, bed_ids, 30)
-]
 pn_rows = [
     [nric, nid] for nric, nid in unique_pairs(patient_nrics, nurse_ids, 60)
 ]

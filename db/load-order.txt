@@ -1,0 +1,14 @@
+# The files that build the PostgreSQL database, in the order they are loaded (HTA 1.4).
+# Used by:  npm run db:reset           (express/scripts/reset-db.js)
+#           Docker's first start        (postgres-init/00_load_hospital_db.sh)
+# Paths are relative to the project folder. "*.sql" loads every file in that folder, sorted by name.
+# Not listed on purpose: db/admissions_triage.sql (only upgrades an old database) and
+# db/test_postgres.sql (checks, run by hand with psql).
+db/schema.sql
+seed_sql_pg/*.sql
+db/staff.sql
+db/data_checks.sql
+db/triggers.sql
+db/indexes.sql
+db/views.sql
+db/security.sql
