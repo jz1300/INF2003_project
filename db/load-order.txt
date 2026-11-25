@@ -6,6 +6,8 @@
 # db/test_postgres.sql (checks, run by hand with psql).
 db/schema.sql
 seed_sql_pg/*.sql
+db/staff.sql
+db/data_checks.sql
 db/triggers.sql
 db/indexes.sql
 db/views.sql

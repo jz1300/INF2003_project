@@ -38,7 +38,9 @@ const date = ({ notFuture = false } = {}) => (v) => {
   if (typeof v !== 'string' || !DATE_RE.test(v)) return fail('must be a date YYYY-MM-DD');
   const d = new Date(`${v}T00:00:00Z`);
   if (Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== v) return fail('is not a real date');
-  if (notFuture && d > new Date()) return fail('cannot be in the future');
+  // A DATE has no time zone: "today" in Singapore (UTC+8) can still be yesterday in UTC, so allow
+  // a date up to 14 hours ahead of UTC (the furthest-ahead time zone) before calling it the future.
+  if (notFuture && d.getTime() > Date.now() + 14 * 3600e3) return fail('cannot be in the future');
   if (d.getUTCFullYear() < 1900) return fail('is too far in the past');
   return ok(v);
 };
@@ -81,7 +83,8 @@ export const TABLE_RULES = {
   },
   doctors: {
     required: ['doctor_name'],
-    fields: { doctor_name: text(100), department: nullable(text(50)), contact: nullable(phone()) },
+    // resigned_on: the day they left (null = still working); see db/staff.sql
+    fields: { doctor_name: text(100), department: nullable(text(50)), contact: nullable(phone()), resigned_on: nullable(date({ notFuture: true })) },
   },
   beds: {
     required: ['ward_id'],
@@ -89,7 +92,7 @@ export const TABLE_RULES = {
   },
   nurses: {
     required: ['nurse_name'],
-    fields: { nurse_name: text(100), contact: nullable(phone()), ward_id: nullable(id()) },
+    fields: { nurse_name: text(100), contact: nullable(phone()), ward_id: nullable(id()), resigned_on: nullable(date({ notFuture: true })) },
   },
   admissions: {
     required: ['nric', 'datetime_in'],

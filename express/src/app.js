@@ -54,11 +54,17 @@ app.use('/api/vitals', vitalsRetentionRouter); // hourly summaries + retention (
 app.use('/api/vitals', vitalsRouter);
 app.use('/api', crudRouter);
 
-app.use((error, _req, res, _next) => {
+app.use((error, req, res, _next) => {
   if (error?.visitStatus) return res.status(error.visitStatus).json({ error: error.message });
   if (error?.code === '23505') return res.status(409).json({ error: 'Duplicate key' });
   if (error?.code === '23P01' && error.constraint === 'appointments_doctor_slot_exclusion') {
     return res.status(409).json({ error: 'This doctor already has an appointment at that time.' });
+  }
+  // A delete blocked by rows that still point at the record (ON DELETE RESTRICT)
+  if (error?.code === '23503' && req.method === 'DELETE') {
+    const usedIn = /from table "(\w+)"/.exec(error.detail ?? '')?.[1];
+    const staff = /^\/api\/(doctors|nurses)\//.test(req.originalUrl) ? ' Mark them as resigned instead.' : '';
+    return res.status(409).json({ error: `Can't delete: this record is still used${usedIn ? ` in ${usedIn}` : ''}.${staff}` });
   }
   if (error?.code === '23503') return res.status(409).json({ error: 'Referenced record does not exist' });
   if (error?.code === '23514' || error?.code === 'check_violation') {

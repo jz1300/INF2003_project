@@ -48,7 +48,7 @@ CROSS JOIN LATERAL (
              ORDER BY dr.doctor_name), '[]'::json) AS doctors
     FROM doctorwards dw
     JOIN doctors dr ON dr.doctor_id = dw.doctor_id
-    WHERE dw.ward_id = o.ward_id
+    WHERE dw.ward_id = o.ward_id AND dr.resigned_on IS NULL   -- staff still working (db/staff.sql)
 ) d
 CROSS JOIN LATERAL (
     SELECT COUNT(*) AS nurse_count,
@@ -56,7 +56,7 @@ CROSS JOIN LATERAL (
                'nurse_id', nu.nurse_id, 'nurse_name', nu.nurse_name, 'contact', nu.contact)
              ORDER BY nu.nurse_name), '[]'::json) AS nurses
     FROM nurses nu
-    WHERE nu.ward_id = o.ward_id
+    WHERE nu.ward_id = o.ward_id AND nu.resigned_on IS NULL
 ) n;
 
 CREATE OR REPLACE VIEW v_bed_availability AS

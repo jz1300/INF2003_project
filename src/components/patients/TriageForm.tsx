@@ -59,7 +59,7 @@ export default function TriageForm({ patient, onDone }: TriageFormProps) {
           <Field label="Responding nurse">
             <select required disabled={ownNurse} value={selectedNurseId} onChange={(e) => setNurseId(e.target.value)}>
               <option value="">Select…</option>
-              {(nurses.data ?? []).map((n) => (
+              {(nurses.data ?? []).filter((n) => n.resigned_on === null || String(n.nurse_id) === selectedNurseId).map((n) => (
                 <option key={n.nurse_id} value={n.nurse_id}>{n.nurse_name}{n.ward_id !== null ? ` (ward ${n.ward_id})` : ''}</option>
               ))}
             </select>

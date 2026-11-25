@@ -170,7 +170,7 @@ numbers will differ, but the behaviour should be the same.
 
 | # | Do | Expect |
 |---|---|---|
-| 1 | Open `/` | Active admissions **26** (0 assessed visits waiting), Available beds **34** of 60 |
+| 1 | Open `/` | Active admissions **21** (0 assessed visits waiting), Available beds **36** of 60 |
 | 2 | Pick a patient under **Patient vitals trend** | Four charts. They stay empty until MongoDB has readings for that NRIC |
 
 ### Flow 4: Bed board
@@ -178,7 +178,7 @@ numbers will differ, but the behaviour should be the same.
 | # | Do | Expect |
 |---|---|---|
 | 3 | Open `/beds` | Wards 1 to 10, each with "x of 6 available". Ward 5 and ward 10 show "6 beds (capacity 5)" |
-| 4 | Look at beds 30, 38 and 46 | Each lists **two** patients and a red **2 admitted** label (that's how the seed data is) |
+| 4 | Look at any occupied bed, e.g. 30, 38 and 46 | Exactly **one** patient each. The seed data has no double-booked beds; `SELECT * FROM data_consistency();` lists the rules it follows, all with 0 problems |
 | 5 | Look at beds 7, 18 and 28 | Grey **Maintenance** label and no Admit button |
 | 6 | Open **Triage** and find `S0227680N` | The patient summary shows an active admission and the triage form is unavailable |
 
@@ -228,9 +228,9 @@ WHERE (nric, nurse_id) = (SELECT nric, nurse_id FROM admissions WHERE admission_
 
 | # | Do | Expect |
 |---|---|---|
-| 18 | `/billing/3` | Paid receipt: ward $497.94, procedures $8,347.58, pharmacy $156.35, total **$9,001.87** |
-| 19 | `/billing/checkout/14` | "Already invoiced for this admission": #20 ($498.55, Partial) and #37 ($4,039.48, Unpaid). Below that, the items not yet billed |
-| 20 | `/billing`, Payment status = Partial | 9 invoices |
+| 18 | `/billing/4` | Paid receipt for Mary Moore: ward $6,972.00, pharmacy $41.35, total **$7,013.35** |
+| 19 | `/billing/checkout/8` | Adriana Howard, still in bed 57: "Already invoiced for this admission": #7 ($86.00, Paid, an interim pharmacy bill). Below that, the items not yet billed: her completed hernia repair and the bed |
+| 20 | `/billing`, Payment status = Partial | 6 invoices (21 in total; every line belongs to the invoice's own patient) |
 
 ### Other pages
 
@@ -239,7 +239,11 @@ WHERE (nric, nurse_id) = (SELECT nric, nurse_id FROM admissions WHERE admission_
 | 21 | `/operations`, Status = In Progress | 3 operations |
 | 22 | `/appointments`, Status = No-show | 8 appointments |
 | 23 | `/pharmacy` | 60 prescriptions with the prescribing doctor's name |
-| 24 | `/staff` | Doctors with their wards (from `doctorwards`). Nurses with no ward show "Unassigned" |
+| 24 | `/staff` | Doctors with their wards (from `doctorwards`). Nurses with no ward show "Unassigned". Everyone shows **Working** |
+| 24a | As `admin`: **Add doctor**, then **Wards** on the new doctor, tick two wards, **Save wards** | The doctor appears on those wards in `/wards` |
+| 24b | As `admin`: **Mark resigned** on that doctor, confirm | Status **Resigned (today)**; the wards are cleared and `/wards` no longer lists them. `/pharmacy` doesn't offer them as the prescribing doctor |
+| 24c | As `admin`: `/wards` → **Add ward**, then **Add bed** on it | The ward appears; its Beds count goes up by one |
+| 24d | As `frontdesk` or `nurse.obrien`: open `/staff` and `/wards` | Lists only: no Add, Edit or Mark resigned buttons (the API also refuses with 403) |
 | 25 | `/does-not-exist` | "Page not found" inside the normal layout |
 
 ### Testing an endpoint on its own

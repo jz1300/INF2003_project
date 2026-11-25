@@ -20,7 +20,7 @@ const entities = {
   doctors: {
     table: 'doctors',
     key: 'doctor_id',
-    columns: ['doctor_name', 'department', 'contact'],
+    columns: ['doctor_name', 'department', 'contact', 'resigned_on'], // resigned_on: db/staff.sql (2.4)
   },
   beds: {
     table: 'beds',
@@ -30,7 +30,7 @@ const entities = {
   nurses: {
     table: 'nurses',
     key: 'nurse_id',
-    columns: ['nurse_name', 'contact', 'ward_id'],
+    columns: ['nurse_name', 'contact', 'ward_id', 'resigned_on'],
   },
   admissions: {
     table: 'admissions',
@@ -142,7 +142,8 @@ for (const [name, entity] of Object.entries(entities)) {
     }
   });
 
-  const keyPath = [entity.key].flat().map((key) => `/:${key}`).join('/');
+  // e.g. '/:ward_id', or '/:doctor_id/:ward_id' for a two-part key (each part already starts with '/')
+  const keyPath = [entity.key].flat().map((key) => `/:${key}`).join('');
 
   // Reject malformed ids in the URL (e.g. /beds/abc) before any query runs.
   router.all(`/${name}${keyPath}`, (req, res, next) => {

@@ -1,31 +1,16 @@
--- invoicebeds: 30 rows
-INSERT INTO invoicebeds (invoice_id, bed_id, cost) VALUES (3, 21, 372.95);
-INSERT INTO invoicebeds (invoice_id, bed_id, cost) VALUES (3, 51, 124.99);
-INSERT INTO invoicebeds (invoice_id, bed_id, cost) VALUES (4, 56, 249.76);
-INSERT INTO invoicebeds (invoice_id, bed_id, cost) VALUES (6, 47, 251.21);
-INSERT INTO invoicebeds (invoice_id, bed_id, cost) VALUES (7, 6, 377.07);
-INSERT INTO invoicebeds (invoice_id, bed_id, cost) VALUES (8, 52, 460.22);
-INSERT INTO invoicebeds (invoice_id, bed_id, cost) VALUES (12, 32, 326.68);
-INSERT INTO invoicebeds (invoice_id, bed_id, cost) VALUES (12, 35, 245.72);
-INSERT INTO invoicebeds (invoice_id, bed_id, cost) VALUES (13, 19, 337.76);
-INSERT INTO invoicebeds (invoice_id, bed_id, cost) VALUES (13, 57, 406.17);
-INSERT INTO invoicebeds (invoice_id, bed_id, cost) VALUES (17, 3, 75.81);
-INSERT INTO invoicebeds (invoice_id, bed_id, cost) VALUES (19, 13, 352.03);
-INSERT INTO invoicebeds (invoice_id, bed_id, cost) VALUES (19, 20, 232.79);
-INSERT INTO invoicebeds (invoice_id, bed_id, cost) VALUES (19, 21, 280.89);
-INSERT INTO invoicebeds (invoice_id, bed_id, cost) VALUES (20, 33, 387.45);
-INSERT INTO invoicebeds (invoice_id, bed_id, cost) VALUES (21, 43, 121.99);
-INSERT INTO invoicebeds (invoice_id, bed_id, cost) VALUES (22, 18, 64.01);
-INSERT INTO invoicebeds (invoice_id, bed_id, cost) VALUES (23, 56, 431.9);
-INSERT INTO invoicebeds (invoice_id, bed_id, cost) VALUES (24, 28, 355.14);
-INSERT INTO invoicebeds (invoice_id, bed_id, cost) VALUES (25, 22, 247.18);
-INSERT INTO invoicebeds (invoice_id, bed_id, cost) VALUES (26, 48, 106.8);
-INSERT INTO invoicebeds (invoice_id, bed_id, cost) VALUES (26, 53, 156.2);
-INSERT INTO invoicebeds (invoice_id, bed_id, cost) VALUES (28, 6, 340.32);
-INSERT INTO invoicebeds (invoice_id, bed_id, cost) VALUES (28, 39, 212.97);
-INSERT INTO invoicebeds (invoice_id, bed_id, cost) VALUES (29, 39, 477.26);
-INSERT INTO invoicebeds (invoice_id, bed_id, cost) VALUES (29, 58, 64.57);
-INSERT INTO invoicebeds (invoice_id, bed_id, cost) VALUES (30, 3, 119.05);
-INSERT INTO invoicebeds (invoice_id, bed_id, cost) VALUES (32, 24, 252.47);
-INSERT INTO invoicebeds (invoice_id, bed_id, cost) VALUES (34, 18, 216.93);
-INSERT INTO invoicebeds (invoice_id, bed_id, cost) VALUES (35, 31, 249.77);
+-- Costs: bed = days x rate per day by ward class (A 498, B1 275, B2 79, C 35); operations and medications use a fixed price list (db/seed.py)
+-- invoicebeds: 14 rows
+INSERT INTO invoicebeds (invoice_id, bed_id, cost) VALUES (1, 18, 315);
+INSERT INTO invoicebeds (invoice_id, bed_id, cost) VALUES (3, 19, 1494);
+INSERT INTO invoicebeds (invoice_id, bed_id, cost) VALUES (4, 24, 6972);
+INSERT INTO invoicebeds (invoice_id, bed_id, cost) VALUES (5, 15, 245);
+INSERT INTO invoicebeds (invoice_id, bed_id, cost) VALUES (8, 38, 1925);
+INSERT INTO invoicebeds (invoice_id, bed_id, cost) VALUES (9, 37, 825);
+INSERT INTO invoicebeds (invoice_id, bed_id, cost) VALUES (10, 34, 1925);
+INSERT INTO invoicebeds (invoice_id, bed_id, cost) VALUES (11, 42, 825);
+INSERT INTO invoicebeds (invoice_id, bed_id, cost) VALUES (12, 55, 553);
+INSERT INTO invoicebeds (invoice_id, bed_id, cost) VALUES (14, 8, 553);
+INSERT INTO invoicebeds (invoice_id, bed_id, cost) VALUES (15, 49, 316);
+INSERT INTO invoicebeds (invoice_id, bed_id, cost) VALUES (16, 56, 158);
+INSERT INTO invoicebeds (invoice_id, bed_id, cost) VALUES (17, 45, 4482);
+INSERT INTO invoicebeds (invoice_id, bed_id, cost) VALUES (20, 16, 280);

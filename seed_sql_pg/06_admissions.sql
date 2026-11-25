@@ -1,6 +1,6 @@
 -- admissions: 40 rows
 INSERT INTO admissions (admission_id, nric, bed_id, datetime_in, datetime_out, admission_status) VALUES (1, 'T5819015V', 24, '2026-09-12 20:26:07', '2026-09-26 20:26:07', 'Discharged');
-INSERT INTO admissions (admission_id, nric, bed_id, datetime_in, datetime_out, admission_status) VALUES (2, 'T9272362K', 46, '2026-09-04 13:56:37', NULL, 'Admitted');
+INSERT INTO admissions (admission_id, nric, bed_id, datetime_in, datetime_out, admission_status) VALUES (2, 'T9272362K', 43, '2026-09-04 13:56:37', NULL, 'Admitted');
 INSERT INTO admissions (admission_id, nric, bed_id, datetime_in, datetime_out, admission_status) VALUES (3, 'S6740395R', 47, '2026-08-31 13:55:51', NULL, 'Admitted');
 INSERT INTO admissions (admission_id, nric, bed_id, datetime_in, datetime_out, admission_status) VALUES (4, 'T3568308I', 18, '2026-09-03 19:47:50', '2026-09-12 19:47:50', 'Discharged');
 INSERT INTO admissions (admission_id, nric, bed_id, datetime_in, datetime_out, admission_status) VALUES (5, 'S0248046G', 31, '2026-08-28 17:48:30', NULL, 'Admitted');
@@ -9,21 +9,21 @@ INSERT INTO admissions (admission_id, nric, bed_id, datetime_in, datetime_out, a
 INSERT INTO admissions (admission_id, nric, bed_id, datetime_in, datetime_out, admission_status) VALUES (8, 'S2842572J', 57, '2026-09-16 07:50:52', NULL, 'Admitted');
 INSERT INTO admissions (admission_id, nric, bed_id, datetime_in, datetime_out, admission_status) VALUES (9, 'T5638762G', 30, '2026-09-13 12:40:40', NULL, 'Admitted');
 INSERT INTO admissions (admission_id, nric, bed_id, datetime_in, datetime_out, admission_status) VALUES (10, 'S5905374Q', 25, '2026-10-18 14:34:41', NULL, 'Admitted');
-INSERT INTO admissions (admission_id, nric, bed_id, datetime_in, datetime_out, admission_status) VALUES (11, 'S8318769U', 55, '2026-09-27 02:19:20', NULL, 'Admitted');
+INSERT INTO admissions (admission_id, nric, bed_id, datetime_in, datetime_out, admission_status) VALUES (11, 'S8318769U', 55, '2026-09-27 02:19:20', '2026-10-04 02:19:20', 'Discharged');
 INSERT INTO admissions (admission_id, nric, bed_id, datetime_in, datetime_out, admission_status) VALUES (12, 'S8318769U', 14, '2026-10-23 21:14:42', NULL, 'Admitted');
 INSERT INTO admissions (admission_id, nric, bed_id, datetime_in, datetime_out, admission_status) VALUES (13, 'S0407714R', 22, '2026-09-22 01:37:55', NULL, 'Admitted');
 INSERT INTO admissions (admission_id, nric, bed_id, datetime_in, datetime_out, admission_status) VALUES (14, 'S9880739Z', 45, '2026-10-16 06:58:10', '2026-10-25 06:58:10', 'Discharged');
 INSERT INTO admissions (admission_id, nric, bed_id, datetime_in, datetime_out, admission_status) VALUES (15, 'S0227680N', 34, '2026-09-16 11:56:25', NULL, 'Pending');
 INSERT INTO admissions (admission_id, nric, bed_id, datetime_in, datetime_out, admission_status) VALUES (16, 'S7988348F', 16, '2026-10-18 01:23:45', '2026-10-26 01:23:45', 'Discharged');
 INSERT INTO admissions (admission_id, nric, bed_id, datetime_in, datetime_out, admission_status) VALUES (17, 'T5196103R', 49, '2026-10-13 22:38:15', NULL, 'Admitted');
-INSERT INTO admissions (admission_id, nric, bed_id, datetime_in, datetime_out, admission_status) VALUES (18, 'S0650551L', 42, '2026-09-26 23:51:54', '2026-10-04 23:51:54', 'Discharged');
+INSERT INTO admissions (admission_id, nric, bed_id, datetime_in, datetime_out, admission_status) VALUES (18, 'S0650551L', 42, '2026-09-26 23:51:54', '2026-09-29 16:56:59', 'Discharged');
 INSERT INTO admissions (admission_id, nric, bed_id, datetime_in, datetime_out, admission_status) VALUES (19, 'S0250165H', 6, '2026-10-14 17:06:22', NULL, 'Admitted');
 INSERT INTO admissions (admission_id, nric, bed_id, datetime_in, datetime_out, admission_status) VALUES (20, 'S3927449Z', 45, '2026-09-15 12:44:11', NULL, 'Admitted');
-INSERT INTO admissions (admission_id, nric, bed_id, datetime_in, datetime_out, admission_status) VALUES (21, 'S5905374Q', 38, '2026-09-18 06:31:12', NULL, 'Admitted');
-INSERT INTO admissions (admission_id, nric, bed_id, datetime_in, datetime_out, admission_status) VALUES (22, 'T5196103R', 34, '2026-09-22 13:54:31', NULL, 'Admitted');
+INSERT INTO admissions (admission_id, nric, bed_id, datetime_in, datetime_out, admission_status) VALUES (21, 'S5905374Q', 38, '2026-09-18 06:31:12', '2026-09-25 06:31:12', 'Discharged');
+INSERT INTO admissions (admission_id, nric, bed_id, datetime_in, datetime_out, admission_status) VALUES (22, 'T5196103R', 34, '2026-09-22 13:54:31', '2026-09-29 13:54:31', 'Discharged');
 INSERT INTO admissions (admission_id, nric, bed_id, datetime_in, datetime_out, admission_status) VALUES (23, 'T4424971C', 36, '2026-10-10 17:19:59', NULL, 'Admitted');
-INSERT INTO admissions (admission_id, nric, bed_id, datetime_in, datetime_out, admission_status) VALUES (24, 'S3063387J', 30, '2026-09-17 06:57:59', NULL, 'Admitted');
-INSERT INTO admissions (admission_id, nric, bed_id, datetime_in, datetime_out, admission_status) VALUES (25, 'S0407714R', 15, '2026-09-13 06:53:58', NULL, 'Admitted');
+INSERT INTO admissions (admission_id, nric, bed_id, datetime_in, datetime_out, admission_status) VALUES (24, 'S3063387J', 26, '2026-09-17 06:57:59', NULL, 'Admitted');
+INSERT INTO admissions (admission_id, nric, bed_id, datetime_in, datetime_out, admission_status) VALUES (25, 'S0407714R', 15, '2026-09-13 06:53:58', '2026-09-20 06:53:58', 'Discharged');
 INSERT INTO admissions (admission_id, nric, bed_id, datetime_in, datetime_out, admission_status) VALUES (26, 'S6187732F', 21, '2026-10-17 05:54:00', NULL, 'Admitted');
 INSERT INTO admissions (admission_id, nric, bed_id, datetime_in, datetime_out, admission_status) VALUES (27, 'S6803191O', 49, '2026-10-10 10:59:20', '2026-10-14 10:59:20', 'Discharged');
 INSERT INTO admissions (admission_id, nric, bed_id, datetime_in, datetime_out, admission_status) VALUES (28, 'T0779751U', 48, '2026-10-11 02:09:26', NULL, 'Admitted');
@@ -35,7 +35,7 @@ INSERT INTO admissions (admission_id, nric, bed_id, datetime_in, datetime_out, a
 INSERT INTO admissions (admission_id, nric, bed_id, datetime_in, datetime_out, admission_status) VALUES (34, 'S2842572J', 3, '2026-09-22 00:40:36', NULL, 'Pending');
 INSERT INTO admissions (admission_id, nric, bed_id, datetime_in, datetime_out, admission_status) VALUES (35, 'T5196103R', 19, '2026-09-07 15:47:14', '2026-09-10 15:47:14', 'Discharged');
 INSERT INTO admissions (admission_id, nric, bed_id, datetime_in, datetime_out, admission_status) VALUES (36, 'T3720138Y', 56, '2026-10-12 11:46:34', '2026-10-14 11:46:34', 'Discharged');
-INSERT INTO admissions (admission_id, nric, bed_id, datetime_in, datetime_out, admission_status) VALUES (37, 'S0227680N', 37, '2026-09-20 01:45:52', NULL, 'Admitted');
+INSERT INTO admissions (admission_id, nric, bed_id, datetime_in, datetime_out, admission_status) VALUES (37, 'S0227680N', 37, '2026-09-20 01:45:52', '2026-09-22 09:59:46', 'Discharged');
 INSERT INTO admissions (admission_id, nric, bed_id, datetime_in, datetime_out, admission_status) VALUES (38, 'S0650551L', 29, '2026-10-11 07:49:03', NULL, 'Admitted');
 INSERT INTO admissions (admission_id, nric, bed_id, datetime_in, datetime_out, admission_status) VALUES (39, 'T1333204D', 17, '2026-09-16 20:20:10', NULL, 'Pending');
 INSERT INTO admissions (admission_id, nric, bed_id, datetime_in, datetime_out, admission_status) VALUES (40, 'S0650551L', 8, '2026-09-29 17:56:59', '2026-10-06 17:56:59', 'Discharged');

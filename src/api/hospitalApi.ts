@@ -11,6 +11,7 @@ import type {
   PatientAdmission, PatientUpdate, PaymentRequest, PaymentStatus, Prescription, TelemetryHourly, TelemetryReading,
   TriageRequest, Ward,
   DoctorWorkload, WardAvailability, WardStaffing, AuthUser, LoginRequest, LoginResponse,
+  DoctorInput, NurseInput, WardInput,
 } from '../types';
 
 const enc = encodeURIComponent;
@@ -62,6 +63,18 @@ export const hospitalApi = {
   listDoctors: () => api.get<Doctor[]>('/doctors'),
   listNurses: () => api.get<Nurse[]>('/nurses'),
   listDoctorWards: () => api.get<DoctorWardRow[]>('/doctorwards'),
+  /* Staff management (HTA 2.4; admin only, enforced by the API) */
+  createDoctor: (d: DoctorInput) => api.post<Doctor>('/doctors', d),
+  updateDoctor: (id: number, d: Partial<DoctorInput> & { resigned_on?: string | null }) =>
+    api.patch<Doctor>(`/doctors/${id}`, d),
+  createNurse: (n: NurseInput) => api.post<Nurse>('/nurses', n),
+  updateNurse: (id: number, n: Partial<NurseInput> & { resigned_on?: string | null }) =>
+    api.patch<Nurse>(`/nurses/${id}`, n),
+  assignDoctorWard: (doctorId: number, wardId: number) =>
+    api.post<DoctorWardRow>('/doctorwards', { doctor_id: doctorId, ward_id: wardId }),
+  unassignDoctorWard: (doctorId: number, wardId: number) => api.del(`/doctorwards/${doctorId}/${wardId}`),
+  createWard: (w: WardInput) => api.post<Ward>('/wards', w),
+  createBed: (wardId: number) => api.post<Bed>('/beds', { ward_id: wardId, occupancy_status: 'Available' }),
   listDoctorWorkload: () => api.get<DoctorWorkload[]>('/views/mv_doctor_workload'),
   refreshDoctorWorkload: () => api.post<void>('/views/mv_doctor_workload/refresh', {}),
 

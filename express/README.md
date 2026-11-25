@@ -116,6 +116,15 @@ Invoke-RestMethod http://localhost:3000/api/patients -Headers @{ Authorization =
   (`total_beds`, `available`, `occupied`, `maintenance`, `free_capacity`) **and** its staff: `doctors`
   (from `doctorwards`) and `nurses` (from `nurses.ward_id`), with `doctor_count` / `nurse_count`. It reads the
   `v_ward_staffing` view (`db/views.sql`); the Wards page shows it. `GET /api/wards/availability` (beds only) is unchanged.
+- Staff management (HTA 2.4, admin only): add and edit staff, wards and beds through the CRUD routes
+  (`POST`/`PATCH /api/doctors`, `/api/nurses`, `/api/wards`, `/api/beds`, `POST`/`DELETE /api/doctorwards/:doctorId/:wardId`).
+  **Resigned staff:** `PATCH /api/doctors/:id` (or `/api/nurses/:id`) with `{ "resigned_on": "2026-11-26" }`; `null` reinstates.
+  `db/staff.sql` then takes them off their wards and refuses new appointments, operations, prescriptions,
+  ward assignments or triage visits for them (400 with the reason). Deleting staff who still have records
+  answers 409 "Mark them as resigned instead". The Staff and Wards pages have these actions for admins.
+- Data consistency (HTA 1.4): `SELECT * FROM data_consistency();` (`db/data_checks.sql`) lists 12 rules the data
+  must follow (one admitted patient per bed, one current stay per patient, invoice lines belong to the invoice's
+  patient, nothing billed twice, ...). `npm run db:reset` and Docker stop if the seed data breaks one.
 - Clinical notes (MongoDB `Clinical_Notes_Collection`, `src/routes/notes.js`):
   - `GET /api/notes?nric=S1234567A` lists a patient's notes, newest first. Optional
     filters: `q` (keyword search), `note_type`, `author_role`, `author_id`, `admission_id`, `limit`.
