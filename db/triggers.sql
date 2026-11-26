@@ -148,4 +148,54 @@ AFTER UPDATE OF nric ON appointments
 DEFERRABLE INITIALLY DEFERRED
 FOR EACH ROW EXECUTE FUNCTION fn_validate_invoice_appointment_patient();
 
+-- HTA 2.1: patients are archived (patients.archived_at), never deleted, so their history stays.
+-- 1. A patient can only be archived when nothing is still open for them.
+CREATE OR REPLACE FUNCTION fn_patient_archive_check() RETURNS TRIGGER AS $$
+BEGIN
+  IF NEW.archived_at IS NOT NULL AND OLD.archived_at IS NULL THEN
+    IF EXISTS (SELECT 1 FROM admissions WHERE nric = NEW.nric
+               AND admission_status IN ('Triage','Pending','Admitted')) THEN
+      RAISE EXCEPTION 'Patient % still has an open visit: discharge or close it before archiving', NEW.nric
+        USING ERRCODE = 'check_violation';
+    END IF;
+    IF EXISTS (SELECT 1 FROM appointments WHERE nric = NEW.nric AND appointment_status = 'Scheduled')
+       OR EXISTS (SELECT 1 FROM operations WHERE nric = NEW.nric
+                  AND operation_status IN ('Scheduled','In Progress')) THEN
+      RAISE EXCEPTION 'Patient % still has scheduled appointments or operations: cancel them before archiving', NEW.nric
+        USING ERRCODE = 'check_violation';
+    END IF;
+  END IF;
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+CREATE OR REPLACE TRIGGER trg_patient_archive_check
+  BEFORE UPDATE OF archived_at ON patients
+  FOR EACH ROW EXECUTE FUNCTION fn_patient_archive_check();
+
+-- 2. An archived patient gets no new visits, appointments, operations or prescriptions
+--    (restore them first). Existing rows stay editable.
+CREATE OR REPLACE FUNCTION fn_require_active_patient() RETURNS TRIGGER AS $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM patients WHERE nric = NEW.nric AND archived_at IS NOT NULL) THEN
+    RAISE EXCEPTION 'Patient % is archived: restore the record first', NEW.nric
+      USING ERRCODE = 'check_violation';
+  END IF;
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+CREATE OR REPLACE TRIGGER trg_admission_active_patient
+  BEFORE INSERT OR UPDATE OF nric ON admissions
+  FOR EACH ROW EXECUTE FUNCTION fn_require_active_patient();
+CREATE OR REPLACE TRIGGER trg_appointment_active_patient
+  BEFORE INSERT OR UPDATE OF nric ON appointments
+  FOR EACH ROW EXECUTE FUNCTION fn_require_active_patient();
+CREATE OR REPLACE TRIGGER trg_operation_active_patient
+  BEFORE INSERT OR UPDATE OF nric ON operations
+  FOR EACH ROW EXECUTE FUNCTION fn_require_active_patient();
+CREATE OR REPLACE TRIGGER trg_prescription_active_patient
+  BEFORE INSERT OR UPDATE OF nric ON prescriptions
+  FOR EACH ROW EXECUTE FUNCTION fn_require_active_patient();
+
 COMMIT;

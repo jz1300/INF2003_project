@@ -1,5 +1,5 @@
 import { NavLink, useNavigate } from 'react-router';
-import { NAV_ITEMS, ROUTES } from '../../routes';
+import { navFor, ROUTES } from '../../routes';
 import { clearSession, getSession } from '../../auth/session';
 import styles from './Sidebar.module.css';
 
@@ -19,7 +19,8 @@ export default function Sidebar() {
         Hospital Ops
       </div>
       <ul className={styles.list}>
-        {NAV_ITEMS.map((item) => (
+        {/* Role-based menu (HTA 1.7): only the modules for this user's role */}
+        {navFor(user?.role).map((item) => (
           <li key={item.to}>
             {/* `end` stops "/" from staying active on every page */}
             <NavLink

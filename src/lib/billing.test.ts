@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  billableDays, buildBillableLines, computeTotals, missingCosts, roundMoney, setCost, toggleVoid,
+  bedCharge, billableDays, buildBillableLines, computeTotals, missingCosts, roundMoney, setCost, toggleVoid,
   toInvoiceRequest, totalsFromDetail,
 } from './billing';
 import type { BillingPreview } from '../types';
@@ -14,18 +14,22 @@ const preview: BillingPreview = {
     reported_condition: null, assessed_condition: null, urgency: null, nurse_id: null, assessed_at: null,
   },
   bed: { bed_id: 3, ward_id: 2, occupancy_status: 'Available' },
-  ward: { ward_id: 2, floor: 3, unit: 4, ward_class: 'B1', bed_capacity: 6 },
+  ward: { ward_id: 2, floor: 3, unit: 4, ward_class: 'B1', bed_capacity: 6, daily_rate: 275 },
   operations: [
-    { operation_id: 7, nric: 'S1234567D', doctor_id: 1, procedure_name: 'Appendectomy', operating_room: 'OR-1', operation_status: 'Completed' },
-    { operation_id: 8, nric: 'S1234567D', doctor_id: 1, procedure_name: 'Follow-up', operating_room: null, operation_status: 'In Progress' },
-    { operation_id: 9, nric: 'S1234567D', doctor_id: 1, procedure_name: 'Cancelled op', operating_room: 'OR-2', operation_status: 'Cancelled' },
+    { operation_id: 7, nric: 'S1234567D', doctor_id: 1, procedure_name: 'Appendectomy', operating_room: 'OR-1',
+      scheduled_start: '2026-10-02T09:00:00', scheduled_end: '2026-10-02T10:30:00', cost: 4200, operation_status: 'Completed' },
+    { operation_id: 8, nric: 'S1234567D', doctor_id: 1, procedure_name: 'Follow-up', operating_room: null,
+      scheduled_start: '2026-10-03T09:00:00', scheduled_end: '2026-10-03T10:00:00', cost: null, operation_status: 'In Progress' },
+    { operation_id: 9, nric: 'S1234567D', doctor_id: 1, procedure_name: 'Cancelled op', operating_room: 'OR-2',
+      scheduled_start: '2026-10-04T09:00:00', scheduled_end: '2026-10-04T10:00:00', cost: 2600, operation_status: 'Cancelled' },
   ],
   prescriptions: [
-    { prescription_id: 11, nric: 'S1234567D', doctor_id: 1, medication: 'Paracetamol' },
-    { prescription_id: 12, nric: 'S1234567D', doctor_id: 1, medication: 'Amoxicillin' },
+    { prescription_id: 11, nric: 'S1234567D', doctor_id: 1, medication: 'Paracetamol', cost: 6.5 },
+    { prescription_id: 12, nric: 'S1234567D', doctor_id: 1, medication: 'Amoxicillin', cost: 18.4 },
   ],
   existing_invoices: [],
   bed_already_billed: false,
+  patient_outstanding: 0,
 };
 
 describe('billableDays', () => {
@@ -42,11 +46,27 @@ describe('billableDays', () => {
 });
 
 describe('buildBillableLines', () => {
-  it('bills the bed, Completed operations only, and every prescription, all without a cost yet', () => {
+  it('bills the bed, Completed operations only, and every prescription, each with its stored price', () => {
     const lines = buildBillableLines(preview);
     expect(lines.map((l) => l.key)).toEqual(['bed-3', 'operation-7', 'prescription-11', 'prescription-12']);
-    expect(lines.every((l) => l.cost === null)).toBe(true);
-    expect(lines[0].description).toContain('3 day(s)');
+    // bed: 3 days x the ward's daily_rate 275 = 825; operation and prescriptions: their stored cost
+    expect(lines.map((l) => l.cost)).toEqual([825, 4200, 6.5, 18.4]);
+    expect(lines[0].description).toContain('3 day(s) × $275.00/day');
+  });
+  it('matches a hand-checked invoice: 825 + 4200 + 6.50 + 18.40 = 5049.90', () => {
+    expect(computeTotals(buildBillableLines(preview))).toEqual({
+      ward_charges: 825, procedure_charges: 4200, pharmacy_charges: 24.9, total_amount: 5049.9,
+    });
+  });
+  it('leaves the cost blank when no price is stored', () => {
+    const noRate = { ...preview, ward: null, prescriptions: [{ ...preview.prescriptions[0], cost: null }] };
+    const lines = buildBillableLines(noRate);
+    expect(lines.find((l) => l.kind === 'bed')?.cost).toBeNull();
+    expect(lines.find((l) => l.kind === 'prescription')?.cost).toBeNull();
+  });
+  it('bedCharge = days x daily_rate, rounded to cents', () => {
+    expect(bedCharge(3, 79.99)).toBe(239.97);
+    expect(bedCharge(2, null)).toBeNull();
   });
   it('skips the bed line when an earlier invoice already billed it', () => {
     expect(buildBillableLines({ ...preview, bed_already_billed: true }).some((l) => l.kind === 'bed')).toBe(false);
@@ -84,14 +104,15 @@ describe('costs and totals', () => {
   });
   it('reports billed lines that still need a cost, ignoring voided ones', () => {
     const lines = buildBillableLines(preview);
-    expect(missingCosts(lines)).toHaveLength(4);
-    expect(missingCosts(toggleVoid(setCost(lines, 'bed-3', 10), 'operation-7')).map((l) => l.key))
-      .toEqual(['prescription-11', 'prescription-12']);
+    expect(missingCosts(lines)).toHaveLength(0);
+    const cleared = setCost(setCost(lines, 'prescription-11', null), 'operation-7', null);
+    expect(missingCosts(cleared).map((l) => l.key)).toEqual(['operation-7', 'prescription-11']);
+    expect(missingCosts(toggleVoid(cleared, 'operation-7')).map((l) => l.key)).toEqual(['prescription-11']);
   });
   it('does not mutate the original lines', () => {
     const lines = buildBillableLines(preview);
     setCost(toggleVoid(lines, 'bed-3'), 'bed-3', 5);
-    expect(lines[0]).toMatchObject({ voided: false, cost: null });
+    expect(lines[0]).toMatchObject({ voided: false, cost: 825 });
   });
   it('roundMoney rounds to cents', () => {
     expect(roundMoney(0.1 + 0.2)).toBe(0.3);

@@ -14,3 +14,12 @@
   font-size: 12px;
   white-space: pre-wrap;
 }
+.noteText { white-space: pre-wrap; }
+
+/* Latest vitals strip (HTA 1.7 patient overview) */
+.vitals { margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; }
+.vital { border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 8px 10px; }
+.vital dt { font-size: 12px; color: var(--muted); }
+.vital dd { margin: 2px 0 0; font-size: 18px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.vitalBad { border-color: var(--bad); background: var(--bad-bg); }
+.vitalBad dd { color: var(--bad); }

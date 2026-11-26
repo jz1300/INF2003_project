@@ -136,6 +136,7 @@ const BILLING = ['admin', 'staff'];
 export const POLICY = {
   READ: {
     notes: ['admin', 'doctor', 'nurse'],    // clinical notes are not for front desk / billing
+    reports: ['admin', 'doctor', 'staff'],  // HTA 4.2 complex queries (they include patients' balances)
   },
   WRITE: {
     patients: ALL,

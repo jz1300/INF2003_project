@@ -28,8 +28,12 @@ export default function PatientSummary({ patient, admissions }: PatientSummaryPr
     { term: 'NRIC', value: patient.nric },
     { term: 'Full name', value: patient.full_name },
     { term: 'Date of birth', value: formatDate(patient.dob) },
+    { term: 'Gender', value: patient.gender ?? 'Not stated' },
     { term: 'Blood type', value: patient.blood_type ?? 'Unknown' },
   ];
+  if (patient.archived_at) {
+    rows.push({ term: 'Record', value: <>Archived {formatDateTime(patient.archived_at)}</> });
+  }
   if (admissions !== undefined) {
     rows.push({
       term: 'Visit status',

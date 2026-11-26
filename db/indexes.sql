@@ -26,4 +26,31 @@ BEGIN
 END;
 $$;
 
+-- HTA 2.7: an operation or a prescription is billed at most once, on any invoice.
+-- (A bed is billed again on each new stay, so invoicebeds has no such rule.)
+CREATE UNIQUE INDEX IF NOT EXISTS uq_invoiceoperations_operation ON invoiceoperations (operation_id);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_invoiceprescriptions_prescription ON invoiceprescriptions (prescription_id);
+
+-- HTA 2.5: no clashes in the operating schedule. Two operations that aren't cancelled can't overlap in time
+-- in the same room, or for the same surgeon. tsrange(start, end) is half-open, so one can start when another ends.
+-- btree_gist lets a GiST exclusion constraint compare plain columns (room, doctor) with "=".
+CREATE EXTENSION IF NOT EXISTS btree_gist;
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'operations_room_clash') THEN
+    ALTER TABLE operations ADD CONSTRAINT operations_room_clash
+      EXCLUDE USING gist (operating_room WITH =, tsrange(scheduled_start, scheduled_end) WITH &&)
+      WHERE (operation_status <> 'Cancelled');
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'operations_surgeon_clash') THEN
+    ALTER TABLE operations ADD CONSTRAINT operations_surgeon_clash
+      EXCLUDE USING gist (doctor_id WITH =, tsrange(scheduled_start, scheduled_end) WITH &&)
+      WHERE (operation_status <> 'Cancelled');
+  END IF;
+END;
+$$;
+
+-- The operating schedule is read by day and by room or surgeon.
+CREATE INDEX IF NOT EXISTS idx_operations_start ON operations (scheduled_start);
+
 COMMIT;

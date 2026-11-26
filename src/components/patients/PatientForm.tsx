@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { hospitalApi } from '../../api/hospitalApi';
-import { BLOOD_TYPES, type BloodType, type Patient } from '../../types';
+import { BLOOD_TYPES, GENDERS, type BloodType, type Gender, type Patient } from '../../types';
 import { NRIC_PATTERN, NRIC_TITLE, normaliseNric } from '../../lib/validation';
 import { todayIsoDate } from '../../lib/format';
 import Button from '../common/Button';
@@ -21,6 +21,7 @@ interface FormValues {
   nric: string;
   full_name: string;
   dob: string;
+  gender: Gender | '';
   blood_type: BloodType | '';
   pre_existing_conditions: string;
 }
@@ -30,6 +31,7 @@ function toValues(p: Patient | undefined, initialNric: string): FormValues {
     nric: p?.nric ?? initialNric,
     full_name: p?.full_name ?? '',
     dob: p?.dob?.slice(0, 10) ?? '',
+    gender: p?.gender ?? '',
     blood_type: p?.blood_type ?? '',
     pre_existing_conditions: p?.pre_existing_conditions ?? '',
   };
@@ -56,6 +58,7 @@ export default function PatientForm({ patient, initialNric = '', onSaved, onCanc
     const body = {
       full_name: values.full_name.trim(),
       dob: values.dob,
+      gender: values.gender || null,
       blood_type: values.blood_type || null,
       pre_existing_conditions: values.pre_existing_conditions.trim() || null,
     };
@@ -89,6 +92,13 @@ export default function PatientForm({ patient, initialNric = '', onSaved, onCanc
           <Field label="Date of birth">
             <input type="date" name="dob" required max={todayIsoDate()} value={values.dob}
               onChange={(e) => set('dob', e.target.value)} />
+          </Field>
+          <Field label="Gender" hint="Optional">
+            <select name="gender" value={values.gender}
+              onChange={(e) => set('gender', e.target.value as Gender | '')}>
+              <option value="">Not stated</option>
+              {GENDERS.map((g) => <option key={g} value={g}>{g}</option>)}
+            </select>
           </Field>
           <Field label="Blood type" hint="Leave as Unknown if not yet tested">
             <select name="blood_type" value={values.blood_type}

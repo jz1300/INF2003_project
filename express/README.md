@@ -122,9 +122,89 @@ Invoke-RestMethod http://localhost:3000/api/patients -Headers @{ Authorization =
   `db/staff.sql` then takes them off their wards and refuses new appointments, operations, prescriptions,
   ward assignments or triage visits for them (400 with the reason). Deleting staff who still have records
   answers 409 "Mark them as resigned instead". The Staff and Wards pages have these actions for admins.
-- Data consistency (HTA 1.4): `SELECT * FROM data_consistency();` (`db/data_checks.sql`) lists 12 rules the data
+- Patients (HTA 2.1, `src/routes/patients.js`):
+  - `GET /api/patients?q=&blood_type=A%2B&gender=Female&status=admitted|waiting|none&archived=include|only`
+    searches and filters. Each row has `current_status` (the open visit: Triage, Pending, Admitted, or null).
+    Archived patients are left out unless `archived` asks for them.
+  - `DELETE /api/patients/:nric` (admin) **archives** the patient (`archived_at`) instead of deleting, so visits,
+    bills and notes are kept. 409 if a visit, appointment or operation is still open. `POST /api/patients/:nric/restore`
+    (admin) brings them back. While archived, `db/triggers.sql` refuses new visits, appointments, operations and
+    prescriptions for them.
+  - `GET /api/patients/:nric/overview` returns the whole record: patient, admissions, appointments, operations,
+    prescriptions, bills (with ward / procedure / pharmacy totals), vitals and notes (notes only for admin,
+    doctor, nurse). The patient record page shows these under **Full history**.
+- Appointments (HTA 2.3, `src/routes/appointments.js`). The clinic books **weekdays, 09:00 to 17:00, in 30-minute
+  slots**. Times are local clinic time (`CLINIC_TIMEZONE`, default `Asia/Singapore`), sent as `2026-12-01T10:30`.
+  - `GET /api/appointments?status=&doctor_id=&nric=&q=&from=&to=&type=&urgency=` searches and filters
+    (`from`/`to` are dates, both included; `q` = patient name or NRIC). Rows include `full_name`, `doctor_name`, `department`.
+  - `GET /api/appointments/slots?doctor_id=3&date=2026-12-01` is the doctor's day: 16 slots, each `available` or with
+    a `reason` (`booked`, `surgery`, `past`, `resigned`) and the `appointment` / `operation` in it. Booking offers
+    the free ones; the Appointments page shows it as **Doctor's day**.
+  - `GET /api/appointments/suggest?nric=&urgency=[&department=][&doctor_id=]` offers slots by the patient's
+    **condition** (latest triage assessment or pre-existing conditions → department, e.g. heart disease → Cardiology;
+    under 16 → Pediatrics), **urgency** (seen within critical 1 day, high 3, medium 7, low 14) and the doctors'
+    **availability** (earliest free slots, a `generate_series` query). The booking form lists them.
+  - `POST /api/appointments` `{ nric, doctor_id, scheduled_time, appointment_type?, urgency? }` books. 400 if the time
+    is off the slot grid, outside hours, at a weekend or in the past; 409 if the doctor is booked or in surgery then,
+    or the patient already has an appointment at that time.
+  - `PATCH /api/appointments/:id/reschedule` `{ scheduled_time, doctor_id? }`, `PATCH .../cancel`,
+    `PATCH .../outcome` `{ appointment_status: "Completed" | "No-show" }` (only once the time has passed).
+    Only `Scheduled` appointments can be changed (409 otherwise).
+  - The database backs this up: `chk_appt_slot` (on a :00 / :30 slot), `appointments_doctor_slot_exclusion`
+    (no double booking), and `data_consistency()` checks no appointment falls in that doctor's operation.
+- Operation scheduling (HTA 2.5, `src/routes/operations.js`). Times are local clinic time, sent as `2026-12-01T09:00`.
+  - `POST /api/operations` `{ nric, doctor_id, procedure_name, operating_room, scheduled_start, scheduled_end, cost? }`
+    (doctor or admin). It must start in the future, be at most 16 hours long and have a room. **Clashes get a 409 that
+    names what is in the way:** the room is booked, the surgeon is operating, the surgeon has an appointment then, or
+    the patient is already in another operation.
+  - `PATCH /api/operations/:id/reschedule` `{ scheduled_start, scheduled_end, operating_room?, doctor_id? }` (Scheduled only,
+    same clash checks). `PATCH /api/operations/:id/status` `{ operation_status }`: Scheduled → In Progress (from an hour
+    before the start) or Cancelled; In Progress → Completed or Cancelled; Completed and Cancelled are final. A completed
+    operation is offered at checkout with its cost.
+  - `GET /api/operations?status=&doctor_id=&room=&nric=&from=&to=` lists with names; `GET /api/operations/schedule?date=&days=1..14`
+    is the operating schedule **by room and by surgeon**; `GET /api/operations/procedures` gives each procedure's usual
+    cost and length (the form fills them in) and the rooms OR-1 to OR-4.
+  - The database refuses clashes too: exclusion constraints `operations_room_clash` and `operations_surgeon_clash`
+    (`db/indexes.sql`, `btree_gist`) stop two operations that aren't cancelled from overlapping in one room or for one surgeon.
+- Pharmacy orders (HTA 2.6, `src/routes/prescriptions.js`):
+  - `POST /api/prescriptions` `{ nric, doctor_id, medication, cost }` (doctor or admin; a doctor orders only as
+    themselves). Every field is validated; `cost` is required (0 or more, 2 decimals).
+  - `GET /api/prescriptions[?nric=][&billed=yes|no]` lists orders with the patient's and doctor's names and
+    `invoice_id` (null = not billed yet). `GET /api/prescriptions/medications` gives each medication's usual price,
+    which the order form fills in.
+  - Orders show on the patient record (**Full history → Prescriptions**) and in the checkout preview until billed.
+- Billing checkout (HTA 2.7, `src/routes/billing.js`, `src/routes/invoices.js`). **Linking rule:** an invoice belongs to
+  one admitted or discharged stay; it bills that stay's bed (once per stay) and the same patient's completed operations
+  and prescriptions that are on no invoice yet. An operation or prescription can only ever be billed once (unique indexes).
+  - `GET /api/billing/preview/:admissionId` lists what can be billed, each with its stored price; the checkout screen
+    fills in **bed = days × the ward's `daily_rate`**, the operation's `cost` and the prescription's `cost` (staff can change
+    them or void a line). It also returns `patient_outstanding` (owed on earlier invoices).
+  - `POST /api/invoices` `{ admission_id, beds:[{bed_id,cost}], operations:[{operation_id,cost}], prescriptions:[{prescription_id,cost}] }`
+    checks every line against the linking rule (409 with the reasons) and creates everything in one transaction.
+  - Payments: `invoices.amount_paid` holds the money received. `PATCH /api/invoices/:id/payment` with `{ "amount": 150 }`
+    records a part payment, `{ "payment_status": "Paid" }` settles the rest. The status follows the money
+    (0 = Unpaid, part = Partial, all = Paid); `data_consistency()` checks they agree.
+  - `POST /api/invoices/:id/void-line` `{ kind: "bed" | "operation" | "prescription", id }` takes a wrong charge off an
+    unsettled invoice (it can be billed again). Staff and admin only, so a nurse can't void a bill.
+  - Balances: `GET /api/invoices?status=Outstanding` (not fully paid; each row has `total_amount`, `amount_paid`, `balance`),
+    `GET /api/billing/balances` (each patient's billed, paid and outstanding, from view `v_patient_balances`).
+    The Billing page shows **Outstanding balances**; the patient record's **Bills** tab shows paid and balance.
+- Dashboard (HTA 1.7): each role sees its own menu (`src/routes.ts` `NAV_ITEMS[].roles`; `RequireRole` shows "not
+  available for your role" for a typed-in address; the API still enforces `POLICY`). The patient record is the
+  patient overview: details, latest vitals, full history, nurses and clinical notes. Doctors and nurses write notes
+  there (**Write note**, stored in MongoDB as `{ note_type: "clinical", content: { category, text } }`) and search
+  them by keyword. AI use is declared in `docs/AI_DECLARATION.md`.
+- Complex queries (HTA 4.2): `db/complex_queries.sql` holds 8 named queries (occupancy rate per ward, doctor workload
+  per week, top procedures by revenue, patients whose balance is above the average, length of stay by ward class,
+  monthly billing trend, no-show rate by doctor, gaps between a patient's stays), using aggregates with `FILTER`,
+  nested and correlated subqueries, CTEs and window functions (`RANK`, `DENSE_RANK`, `NTILE`, `ROW_NUMBER`, `LAG`,
+  `SUM/AVG OVER`). `GET /api/reports` lists them and `GET /api/reports/:name` runs one in a read-only transaction
+  (admin, doctor, staff); the **Reports** page shows them. `npm run docs:queries` writes `docs/COMPLEX_QUERIES.md`
+  with each query and its output on the seed data.
+- Database diagram (HTA 1.2): `docs/ERD.md` shows every table, column and relationship (GitHub draws it).
+- Data consistency (HTA 1.4): `SELECT * FROM data_consistency();` (`db/data_checks.sql`) lists 14 rules the data
   must follow (one admitted patient per bed, one current stay per patient, invoice lines belong to the invoice's
-  patient, nothing billed twice, ...). `npm run db:reset` and Docker stop if the seed data breaks one.
+  patient, nothing billed twice, no appointment during the doctor's operation, no overlapping operations, ...). `npm run db:reset` and Docker stop if the seed data breaks one.
 - Clinical notes (MongoDB `Clinical_Notes_Collection`, `src/routes/notes.js`):
   - `GET /api/notes?nric=S1234567A` lists a patient's notes, newest first. Optional
     filters: `q` (keyword search), `note_type`, `author_role`, `author_id`, `admission_id`, `limit`.

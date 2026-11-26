@@ -1,13 +1,14 @@
 /**
  * Pure billing logic for Flow 5, matched to db/schema.sql:
  *
- *   invoices              one row per invoice (payment_status only)
+ *   invoices              one row per invoice (payment_status, amount_paid)
  *   invoicebeds           bed occupancy lines   → ward_charges
  *   invoiceoperations     operation lines       → procedure_charges
  *   invoiceprescriptions  prescription lines    → pharmacy_charges
  *
- * Operations and prescriptions have no price column, so staff enter each line's
- * cost at checkout. No React here, so it is unit-tested in billing.test.ts.
+ * HTA 2.7: each line starts with its stored price (bed = days × the ward's daily_rate,
+ * operations.cost, prescriptions.cost); staff can change any of them or void the line
+ * before issuing. No React here, so it is unit-tested in billing.test.ts.
  */
 import type {
   BillingPreview, InvoiceDetail, ISODateTime, Money, NewInvoiceRequest,
@@ -21,7 +22,7 @@ export interface BillableLine {
   kind: LineKind;
   refId: number;             // bed_id / operation_id / prescription_id
   description: string;
-  /** Cost typed by staff; null until entered. */
+  /** Cost to bill: starts as the stored price (null if none is stored), staff can change it. */
   cost: Money | null;
   /** Voided lines are left off the invoice. */
   voided: boolean;
@@ -48,8 +49,13 @@ export function billableDays(datetimeIn: ISODateTime, datetimeOut: ISODateTime):
   return Math.max(1, Math.ceil(ms / DAY_MS));
 }
 
+/** Ward charge for a stay: days × the ward's daily_rate (null if the rate is unknown). */
+export function bedCharge(days: number, dailyRate: Money | null): Money | null {
+  return dailyRate === null ? null : roundMoney(days * dailyRate);
+}
+
 /**
- * Turn the API preview into one line per billable item.
+ * Turn the API preview into one line per billable item, each with its stored price.
  * Only Completed operations are billable; Scheduled / In Progress / Cancelled are skipped.
  * The bed is skipped if an earlier invoice for this admission already billed it.
  * `now` is used for the stay length while the patient is still admitted.
@@ -62,12 +68,14 @@ export function buildBillableLines(preview: BillingPreview, now: Date = new Date
     const end = admission.datetime_out ?? now.toISOString();
     const days = billableDays(admission.datetime_in, end);
     const wardText = ward ? `ward ${ward.ward_id} (class ${ward.ward_class})` : 'ward unknown';
+    const rate = ward ? ward.daily_rate : null;
     lines.push({
       key: `bed-${admission.bed_id}`,
       kind: 'bed',
       refId: admission.bed_id,
-      description: `Bed ${admission.bed_id}, ${wardText}: ${days} day(s)${admission.datetime_out ? '' : ' so far'}`,
-      cost: null,
+      description: `Bed ${admission.bed_id}, ${wardText}: ${days} day(s)${admission.datetime_out ? '' : ' so far'}`
+        + (rate !== null ? ` × $${rate.toFixed(2)}/day` : ''),
+      cost: bedCharge(days, rate),
       voided: false,
     });
   }
@@ -79,7 +87,7 @@ export function buildBillableLines(preview: BillingPreview, now: Date = new Date
       kind: 'operation',
       refId: op.operation_id,
       description: `${op.procedure_name}${op.operating_room ? ` (${op.operating_room})` : ''}`,
-      cost: null,
+      cost: op.cost === null ? null : roundMoney(op.cost),
       voided: false,
     });
   }
@@ -90,7 +98,7 @@ export function buildBillableLines(preview: BillingPreview, now: Date = new Date
       kind: 'prescription',
       refId: rx.prescription_id,
       description: rx.medication,
-      cost: null,
+      cost: rx.cost === null ? null : roundMoney(rx.cost),
       voided: false,
     });
   }

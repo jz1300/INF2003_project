@@ -1,0 +1,18 @@
+/* HTA 2.5: operating schedule */
+
+.dayHint { margin: 0; display: grid; grid-template-columns: max-content 1fr; gap: 6px 12px; font-size: 13px; }
+.dayHint dt { color: var(--muted); font-weight: 600; }
+.dayHint dd { margin: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.busy { padding: 2px 8px; border-radius: 999px; background: var(--warn-bg); color: var(--warn); }
+.free { color: var(--good); }
+
+.board { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; }
+.lane { border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 10px; min-width: 0; }
+.laneHead { margin: 0 0 8px; font-size: 14px; font-weight: 650; display: flex; justify-content: space-between; gap: 8px; }
+.laneHead span { color: var(--muted); font-weight: 400; }
+.ops { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.op { border-left: 3px solid var(--accent); background: var(--surface-2); border-radius: var(--radius-sm); padding: 8px 10px; font-size: 13px; display: grid; gap: 4px; }
+.opTime { font-weight: 650; font-variant-numeric: tabular-nums; }
+.opMeta { color: var(--text-2); }
+.opActions { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 2px; }
+.empty { color: var(--muted); font-size: 13px; }

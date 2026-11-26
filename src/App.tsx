@@ -2,6 +2,7 @@ import { Route, Routes } from 'react-router';
 import { ROUTES } from './routes';
 import AppLayout from './components/layout/AppLayout';
 import RequireLogin from './components/auth/RequireLogin';
+import RequireRole from './components/auth/RequireRole';
 import LoginPage from './pages/LoginPage';
 import DashboardPage from './pages/DashboardPage';
 import PatientListPage from './pages/PatientListPage';
@@ -19,6 +20,7 @@ import WardsPage from './pages/WardsPage';
 import StaffPage from './pages/StaffPage';
 import DoctorWorkloadPage from './pages/DoctorWorkloadPage';
 import NotFoundPage from './pages/NotFoundPage';
+import ReportsPage from './pages/ReportsPage';
 
 export default function App() {
   return (
@@ -29,19 +31,21 @@ export default function App() {
         <Route index element={<DashboardPage />} />
         <Route path={ROUTES.patients} element={<PatientListPage />} />
         <Route path={ROUTES.patientRecord} element={<PatientRecordPage />} />
-        <Route path={ROUTES.appointments} element={<AppointmentsPage />} />
+        {/* Role-based modules (HTA 1.7): RequireRole uses the roles in routes.ts NAV_ITEMS */}
+        <Route path={ROUTES.appointments} element={<RequireRole module={ROUTES.appointments}><AppointmentsPage /></RequireRole>} />
         <Route path={ROUTES.triage} element={<TriagePage />} />
         <Route path={ROUTES.beds} element={<BedBoardPage />} />
-        <Route path={ROUTES.vitals} element={<VitalsMonitorPage />} />
-        <Route path={ROUTES.vitalsForPatient} element={<VitalsMonitorPage />} />
-        <Route path={ROUTES.operations} element={<OperationsPage />} />
-        <Route path={ROUTES.pharmacy} element={<PharmacyPage />} />
-        <Route path={ROUTES.billing} element={<BillingListPage />} />
-        <Route path={ROUTES.invoice} element={<InvoicePage />} />
-        <Route path={ROUTES.checkout} element={<CheckoutPage />} />
+        <Route path={ROUTES.vitals} element={<RequireRole module={ROUTES.vitals}><VitalsMonitorPage /></RequireRole>} />
+        <Route path={ROUTES.vitalsForPatient} element={<RequireRole module={ROUTES.vitals}><VitalsMonitorPage /></RequireRole>} />
+        <Route path={ROUTES.operations} element={<RequireRole module={ROUTES.operations}><OperationsPage /></RequireRole>} />
+        <Route path={ROUTES.pharmacy} element={<RequireRole module={ROUTES.pharmacy}><PharmacyPage /></RequireRole>} />
+        <Route path={ROUTES.billing} element={<RequireRole module={ROUTES.billing}><BillingListPage /></RequireRole>} />
+        <Route path={ROUTES.invoice} element={<RequireRole module={ROUTES.billing}><InvoicePage /></RequireRole>} />
+        <Route path={ROUTES.checkout} element={<RequireRole module={ROUTES.billing}><CheckoutPage /></RequireRole>} />
         <Route path={ROUTES.wards} element={<WardsPage />} />
-        <Route path={ROUTES.staff} element={<StaffPage />} />
-        <Route path={ROUTES.doctorWorkload} element={<DoctorWorkloadPage />} />
+        <Route path={ROUTES.staff} element={<RequireRole module={ROUTES.staff}><StaffPage /></RequireRole>} />
+        <Route path={ROUTES.doctorWorkload} element={<RequireRole module={ROUTES.doctorWorkload}><DoctorWorkloadPage /></RequireRole>} />
+        <Route path={ROUTES.reports} element={<RequireRole module={ROUTES.reports}><ReportsPage /></RequireRole>} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>
     </Routes>

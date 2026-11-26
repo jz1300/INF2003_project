@@ -28,9 +28,9 @@ interface BillingCheckoutProps {
 }
 
 /**
- * Flow 5: compile billable items → enter each cost → void wrong lines → issue invoice (Unpaid).
- * Operations and prescriptions have no stored price, so staff type the cost for each line.
- * One POST creates the invoices row and its invoicebeds / invoiceoperations / invoiceprescriptions rows.
+ * Flow 5 / HTA 2.7: compile billable items → check each cost → void wrong lines → issue invoice (Unpaid).
+ * Costs start filled in (bed = days × the ward's daily_rate, operation and prescription = their stored cost);
+ * staff can change any of them. One POST creates the invoices row and its line rows.
  */
 export default function BillingCheckout({ preview, onIssued }: BillingCheckoutProps) {
   const [lines, setLines] = useState<BillableLine[]>(() => buildBillableLines(preview));
@@ -88,6 +88,10 @@ export default function BillingCheckout({ preview, onIssued }: BillingCheckoutPr
   return (
     <form onSubmit={handleSubmit}>
       <Stack>
+        {preview.patient_outstanding > 0 && (
+          <Notice kind="error"
+            message={`${admission.full_name} still owes ${formatMoney(preview.patient_outstanding)} on earlier invoices.`} />
+        )}
         {admission.admission_status !== 'Discharged' && (
           <Notice kind="error"
             message={`This admission is still ${admission.admission_status}. Issuing now creates an interim invoice; the stay is counted up to today.`} />
