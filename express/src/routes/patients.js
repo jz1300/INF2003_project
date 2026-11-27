@@ -40,7 +40,7 @@ router.get('/', async (req, res, next) => {
     const param = (value) => { values.push(value); return `$${values.length}`; };
     if (q) {
       const like = param(`%${q}%`);
-      where.push(`(p.nric ILIKE ${like} OR p.full_name ILIKE ${like})`);
+      where.push(`(p.nric::text ILIKE ${like} OR p.full_name ILIKE ${like})`);
     }
     if (bloodType) where.push(`p.blood_type = ${param(bloodType)}`);
     if (gender) where.push(`p.gender = ${param(gender)}`);

@@ -53,4 +53,12 @@ $$;
 -- The operating schedule is read by day and by room or surgeon.
 CREATE INDEX IF NOT EXISTS idx_operations_start ON operations (scheduled_start);
 
+-- HTA 4.2: Trigram indexes: fast '%text%' and typo-tolerant search
+-- Switches on the pg_trgm extension 
+CREATE EXTENSION IF NOT EXISTS pg_trgm;
+-- Create a trigram index on the patients.name column for fast search
+CREATE INDEX IF NOT EXISTS idx_patients_name_trgm ON patients USING gin (full_name gin_trgm_ops);
+-- Create a trigram index on the patients.nric column for fast search, indexed nric as text to avoid type mismatch issues from whitespace from schema.sql 
+CREATE INDEX IF NOT EXISTS idx_patients_nric_trgm ON patients USING gin ((nric::text) gin_trgm_ops);
+
 COMMIT;
