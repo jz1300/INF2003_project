@@ -10,12 +10,12 @@ const entities = {
   patients: {
     table: 'patients',
     key: 'nric',
-    columns: ['nric', 'full_name', 'dob', 'blood_type', 'pre_existing_conditions'],
+    columns: ['nric', 'full_name', 'dob', 'gender', 'blood_type', 'pre_existing_conditions'],
   },
   wards: {
     table: 'wards',
     key: 'ward_id',
-    columns: ['floor', 'unit', 'ward_class', 'bed_capacity'],
+    columns: ['floor', 'unit', 'ward_class', 'bed_capacity', 'daily_rate'],
   },
   doctors: {
     table: 'doctors',
@@ -40,12 +40,12 @@ const entities = {
   appointments: {
     table: 'appointments',
     key: 'appointment_id',
-    columns: ['nric', 'doctor_id', 'scheduled_time', 'appointment_status'],
+    columns: ['nric', 'doctor_id', 'scheduled_time', 'appointment_type', 'urgency', 'appointment_status'],
   },
   operations: {
     table: 'operations',
     key: 'operation_id',
-    columns: ['nric', 'doctor_id', 'procedure_name', 'operating_room', 'operation_status'],
+    columns: ['nric', 'doctor_id', 'procedure_name', 'operating_room', 'scheduled_start', 'scheduled_end', 'cost', 'operation_status'],
   },
   invoices: {
     table: 'invoices',
@@ -55,7 +55,7 @@ const entities = {
   prescriptions: {
     table: 'prescriptions',
     key: 'prescription_id',
-    columns: ['nric', 'doctor_id', 'medication'],
+    columns: ['nric', 'doctor_id', 'medication', 'cost'],
   },
   invoiceoperations: {
     table: 'invoiceoperations',

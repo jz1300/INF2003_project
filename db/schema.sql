@@ -25,9 +25,12 @@ CREATE TABLE Patients (
   nric                     CHAR(9)      NOT NULL,
   full_name                VARCHAR(100) NOT NULL,
   dob                      DATE         NOT NULL,
+  gender                   VARCHAR(6)   NULL
+    CHECK (gender IN ('Female','Male','Other')),
   blood_type               VARCHAR(3)   NULL
     CHECK (blood_type IN ('A+','A-','B+','B-','AB+','AB-','O+','O-')),
   pre_existing_conditions  TEXT         NULL,
+  archived_at              TIMESTAMPTZ  NULL,   -- set instead of deleting (HTA 2.1); NULL = active
   PRIMARY KEY (nric)
 );
 
@@ -37,7 +40,9 @@ CREATE TABLE Wards (
   unit          INT  NOT NULL,
   ward_class    VARCHAR(3)  NOT NULL,
   bed_capacity  INT          NOT NULL,
-  CONSTRAINT chk_ward_capacity CHECK (bed_capacity >= 0)
+  daily_rate    NUMERIC(10,2) NOT NULL,          -- bed charge per day (billing: days x daily_rate)
+  CONSTRAINT chk_ward_capacity CHECK (bed_capacity >= 0),
+  CONSTRAINT chk_ward_daily_rate CHECK (daily_rate >= 0)
 );
 
 CREATE TABLE Doctors (
@@ -110,12 +115,20 @@ CREATE TABLE Appointments (
   nric                CHAR(9)  NOT NULL,
   doctor_id           INT      NOT NULL,
   scheduled_time      TIMESTAMP NOT NULL,
+  appointment_type    VARCHAR(9) NOT NULL DEFAULT 'New'
+    CHECK (appointment_type IN ('New','Follow-up','Referral')),   -- Referral = from a polyclinic
+  urgency             VARCHAR(8) NOT NULL DEFAULT 'low'
+    CHECK (urgency IN ('low','medium','high','critical')),
   appointment_status  VARCHAR(10) NOT NULL DEFAULT 'Scheduled'
     CHECK (appointment_status IN ('Scheduled','Completed','Cancelled','No-show')),
   CONSTRAINT fk_appt_patient FOREIGN KEY (nric) REFERENCES Patients(nric)
     ON UPDATE CASCADE ON DELETE CASCADE,
   CONSTRAINT fk_appt_doctor FOREIGN KEY (doctor_id) REFERENCES Doctors(doctor_id)
-    ON UPDATE CASCADE ON DELETE RESTRICT
+    ON UPDATE CASCADE ON DELETE RESTRICT,
+  -- HTA 2.3: appointments take 30-minute slots (10:00, 10:30, ...), so "same slot" = "same time"
+  -- and appointments_doctor_slot_exclusion (db/indexes.sql) stops double-booking a doctor.
+  CONSTRAINT chk_appt_slot CHECK (
+    date_part('minute', scheduled_time) IN (0, 30) AND date_part('second', scheduled_time) = 0)
 );
 
 CREATE TABLE Operations (
@@ -124,8 +137,13 @@ CREATE TABLE Operations (
   doctor_id         INT      NOT NULL,
   procedure_name    VARCHAR(100) NOT NULL,
   operating_room    VARCHAR(20)  NULL,
+  scheduled_start   TIMESTAMP    NOT NULL,
+  scheduled_end     TIMESTAMP    NOT NULL,
+  cost              NUMERIC(10,2) NULL,         -- price of the procedure, billed at checkout
   operation_status  VARCHAR(11) NOT NULL DEFAULT 'Scheduled'
     CHECK (operation_status IN ('Scheduled','In Progress','Completed','Cancelled')),
+  CONSTRAINT chk_op_times CHECK (scheduled_end > scheduled_start),
+  CONSTRAINT chk_op_cost CHECK (cost IS NULL OR cost >= 0),
   CONSTRAINT fk_op_patient FOREIGN KEY (nric) REFERENCES Patients(nric)
     ON UPDATE CASCADE ON DELETE CASCADE,
   CONSTRAINT fk_op_doctor FOREIGN KEY (doctor_id) REFERENCES Doctors(doctor_id)
@@ -137,6 +155,9 @@ CREATE TABLE Invoices (
   admission_id       INT NULL,
   payment_status     VARCHAR(7) NOT NULL DEFAULT 'Unpaid'
     CHECK (payment_status IN ('Unpaid','Partial','Paid')),
+  -- HTA 2.7: money received so far; balance = invoice total - amount_paid (db/views.sql v_invoice_balances)
+  amount_paid        NUMERIC(10,2) NOT NULL DEFAULT 0,
+  CONSTRAINT chk_inv_amount_paid CHECK (amount_paid >= 0),
   CONSTRAINT fk_inv_admission FOREIGN KEY (admission_id)
     REFERENCES Admissions(admission_id)
     ON UPDATE CASCADE ON DELETE SET NULL
@@ -147,7 +168,8 @@ CREATE TABLE Prescriptions (
   nric             CHAR(9)  NOT NULL,
   doctor_id        INT      NOT NULL,
   medication       VARCHAR(100) NOT NULL,
-  
+  cost             NUMERIC(10,2) NULL,          -- price of the order, billed at checkout
+  CONSTRAINT chk_rx_cost CHECK (cost IS NULL OR cost >= 0),
   CONSTRAINT fk_rx_patient FOREIGN KEY (nric) REFERENCES Patients(nric)
     ON UPDATE CASCADE ON DELETE CASCADE,
   CONSTRAINT fk_rx_doctor FOREIGN KEY (doctor_id) REFERENCES Doctors(doctor_id)

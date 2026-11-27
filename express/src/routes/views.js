@@ -11,6 +11,8 @@ const views = new Set([
   'v_bed_availability',
   'v_overdue_invoices',
   'v_outstanding_invoices',
+  'v_invoice_balances',     // HTA 2.7
+  'v_patient_balances',     // HTA 2.7
   'mv_invoice_summary',
   'mv_doctor_workload',
 ]);

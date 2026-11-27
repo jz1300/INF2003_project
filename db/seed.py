@@ -124,10 +124,12 @@ N_PATIENTS = 50
 patient_nrics = unique_nrics(N_PATIENTS)
 patients_rows = []
 for nric in patient_nrics:
+    gender = random.choice(["Female", "Male"])
     patients_rows.append([
         nric,
-        fake.name(),
+        fake.name_female() if gender == "Female" else fake.name_male(),
         fake.date_of_birth(minimum_age=1, maximum_age=95),
+        gender,
         random.choice(BLOOD_TYPES + [None]),
         random.choice(CONDITIONS),
     ])
@@ -136,12 +138,14 @@ for nric in patient_nrics:
 N_WARDS = 10
 wards_rows = []
 for i in range(1, N_WARDS + 1):
+    ward_cls = random.choice(WARD_CLASSES)
     wards_rows.append([
         i,
         random.randint(1, 8),
         random.randint(1, 20),
-        random.choice(WARD_CLASSES),
+        ward_cls,
         random.randint(4, 12),
+        BED_RATE_PER_DAY[ward_cls],
     ])
 ward_ids = [w[0] for w in wards_rows]
 
@@ -244,7 +248,9 @@ for i in range(1, N_APPOINTMENTS + 1):
         i,
         random.choice(patient_nrics),
         random.choice(doctor_ids),
-        fake.date_time_between(start_date="-90d", end_date="+30d"),
+        None,   # scheduled_time: set after the operations below, on a free 30-minute clinic slot
+        random.choices(["New", "Follow-up", "Referral"], weights=[6, 3, 1])[0],          # type
+        random.choices(["low", "medium", "high", "critical"], weights=[14, 4, 2, 1])[0], # urgency
         random.choices(
             ["Scheduled", "Completed", "Cancelled", "No-show"],
             weights=[4, 5, 1, 1],
@@ -252,31 +258,70 @@ for i in range(1, N_APPOINTMENTS + 1):
     ])
 
 # ---- Operations (30) ----
+# Each operation gets its own time slot (no room or surgeon clashes), placed by status:
+# completed/cancelled in the past, in progress today, scheduled in the future.
+PROCEDURE_HOURS = {"Appendectomy": 1.5, "Coronary bypass": 5, "Cholecystectomy": 2, "Knee replacement": 3,
+                   "Cataract surgery": 1, "Hernia repair": 1.5, "Tonsillectomy": 1, "Hip replacement": 3}
+TODAY = NOW.replace(hour=0, minute=0, second=0)
 N_OPS = 30
 op_rows = []
+slot_no = {}
+next_today = TODAY + timedelta(hours=7)   # today's operations run back to back, 30 min apart
 for i in range(1, N_OPS + 1):
+    proc = random.choice(PROCEDURES)
+    status = random.choices(["Scheduled", "In Progress", "Completed", "Cancelled"], weights=[3, 1, 5, 1])[0]
+    k = slot_no[status] = slot_no.get(status, -1) + 1
+    if status == "In Progress":
+        start = next_today
+        next_today = start + timedelta(hours=PROCEDURE_HOURS[proc], minutes=30)
+    else:
+        first_day = {"Completed": -60, "Cancelled": -20, "Scheduled": 2}[status]
+        start = TODAY + timedelta(days=first_day + 2 * k, hours=9 if i % 2 else 13)
+    end = start + timedelta(hours=PROCEDURE_HOURS[proc])
     op_rows.append([
         i,
         random.choice(patient_nrics),
         random.choice(doctor_ids),
-        random.choice(PROCEDURES),
+        proc,
         random.choice(OPERATING_ROOMS + [None]),
-        random.choices(
-            ["Scheduled", "In Progress", "Completed", "Cancelled"],
-            weights=[3, 1, 5, 1],
-        )[0],
+        start,
+        end,
+        OPERATION_PRICE[proc],   # cost
+        status,
     ])
 op_ids = [o[0] for o in op_rows]
+
+# Appointment times (HTA 2.3): a 30-minute clinic slot on a weekday, 09:00-16:30 (schema CHECK chk_appt_slot).
+# Scheduled ones are in the next 4 weeks, the rest in the last 3 months. A doctor never has two appointments
+# in one slot, or one during their own operation (data_consistency() checks this).
+SLOT_TIMES = [(9 + k // 2, (k % 2) * 30) for k in range(16)]
+def weekdays(first, last):
+    return [TODAY + timedelta(days=d) for d in range(first, last + 1) if (TODAY + timedelta(days=d)).weekday() < 5]
+PAST_DAYS, FUTURE_DAYS = weekdays(-90, -1), weekdays(1, 28)
+busy_slots = set()
+for row in appointment_rows:
+    doctor, status = row[2], row[6]
+    while True:
+        h, m = random.choice(SLOT_TIMES)
+        t = random.choice(FUTURE_DAYS if status == "Scheduled" else PAST_DAYS).replace(hour=h, minute=m, second=0, microsecond=0)
+        in_surgery = any(o[2] == doctor and o[8] != "Cancelled" and o[5] < t + timedelta(minutes=30) and t < o[6]
+                         for o in op_rows)
+        if (doctor, t) not in busy_slots and not in_surgery:
+            busy_slots.add((doctor, t))
+            row[3] = t
+            break
 
 # ---- Prescriptions (60) ----
 N_RX = 60
 rx_rows = []
 for i in range(1, N_RX + 1):
+    med = random.choice(MEDICATIONS)
     rx_rows.append([
         i,
         random.choice(patient_nrics),
         random.choice(doctor_ids),
-        random.choice(MEDICATIONS),
+        med,
+        MEDICATION_PRICE[med],   # cost
     ])
 rx_ids = [r[0] for r in rx_rows]
 
@@ -299,23 +344,32 @@ for adm_id, nric, bed, tin, tout, status in by_start:
         invoice_rows.append([inv, adm_id, random.choices(["Unpaid", "Partial", "Paid"], weights=[2, 2, 6])[0]])
         ib_rows.append([inv, bed, round(stay_days(tin, tout) * BED_RATE_PER_DAY[ward_class[bed_ward[bed]]], 2)])
         if nric not in current_patients and last_discharged[nric] == adm_id:
-            for op_id, op_nric, _, proc, _, op_status in op_rows:
+            for op_id, op_nric, _, _, _, _, _, op_cost, op_status in op_rows:
                 if op_nric == nric and op_status == "Completed" and op_id not in billed_ops:
                     billed_ops.add(op_id)
-                    io_rows.append([inv, op_id, OPERATION_PRICE[proc]])
-            for rx_id, rx_nric, _, med in rx_rows:
+                    io_rows.append([inv, op_id, op_cost])
+            for rx_id, rx_nric, _, _, rx_cost in rx_rows:
                 if rx_nric == nric and rx_id not in billed_rx:
                     billed_rx.add(rx_id)
-                    ip_rows.append([inv, rx_id, MEDICATION_PRICE[med]])
+                    ip_rows.append([inv, rx_id, rx_cost])
     elif status == "Admitted" and adm_id % 2 == 0:
         mine = [r for r in rx_rows if r[1] == nric and r[0] not in billed_rx]
         if not mine:
             continue
         inv = len(invoice_rows) + 1
         invoice_rows.append([inv, adm_id, random.choice(["Partial", "Paid"])])
-        for rx_id, _, _, med in mine:
+        for rx_id, _, _, _, rx_cost in mine:
             billed_rx.add(rx_id)
-            ip_rows.append([inv, rx_id, MEDICATION_PRICE[med]])
+            ip_rows.append([inv, rx_id, rx_cost])
+
+# amount_paid (HTA 2.7) matches the status: Unpaid = 0, Partial = part of the total, Paid = the total.
+invoice_total = {}
+for inv_id, _, cost in io_rows + ip_rows + ib_rows:
+    invoice_total[inv_id] = round(invoice_total.get(inv_id, 0) + cost, 2)
+for row in invoice_rows:
+    total = invoice_total.get(row[0], 0)
+    paid = {"Unpaid": 0, "Paid": total}.get(row[2], round(total * random.uniform(0.3, 0.7), 2))
+    row.append(paid)
 invoice_ids = [inv[0] for inv in invoice_rows]
 
 # ---- Junction tables ----
@@ -333,10 +387,10 @@ dw_rows = [
 # =====================================================================
 files = [
     write_insert("01_patients.sql", "patients",
-                 ["nric", "full_name", "dob", "blood_type", "pre_existing_conditions"],
+                 ["nric", "full_name", "dob", "gender", "blood_type", "pre_existing_conditions"],
                  patients_rows),
     write_insert("02_wards.sql", "wards",
-                 ["ward_id", "floor", "unit", "ward_class", "bed_capacity"],
+                 ["ward_id", "floor", "unit", "ward_class", "bed_capacity", "daily_rate"],
                  wards_rows),
     write_insert("03_doctors.sql", "doctors",
                  ["doctor_id", "doctor_name", "department", "contact"],
@@ -353,17 +407,17 @@ files = [
                  admissions_rows),
     write_insert("07_appointments.sql", "appointments",
                  ["appointment_id", "nric", "doctor_id",
-                  "scheduled_time", "appointment_status"],
+                  "scheduled_time", "appointment_type", "urgency", "appointment_status"],
                  appointment_rows),
     write_insert("08_operations.sql", "operations",
                  ["operation_id", "nric", "doctor_id", "procedure_name",
-                  "operating_room", "operation_status"],
+                  "operating_room", "scheduled_start", "scheduled_end", "cost", "operation_status"],
                  op_rows),
     write_insert("09_invoices.sql", "invoices",
-                 ["invoice_id", "admission_id", "payment_status"],
+                 ["invoice_id", "admission_id", "payment_status", "amount_paid"],
                  invoice_rows),
     write_insert("10_prescriptions.sql", "prescriptions",
-                 ["prescription_id", "nric", "doctor_id", "medication"],
+                 ["prescription_id", "nric", "doctor_id", "medication", "cost"],
                  rx_rows),
     write_insert("11_invoice_operations.sql", "invoiceoperations",
                  ["invoice_id", "operation_id", "cost"], io_rows),

@@ -11,6 +11,7 @@ import { router as prescriptionsRouter } from './routes/prescriptions.js';
 import { router as invoicesRouter } from './routes/invoices.js';
 import { router as billingRouter } from './routes/billing.js';
 import { router as viewsRouter } from './routes/views.js';
+import { router as reportsRouter } from './routes/reports.js';
 import { router as crudRouter } from './routes/crud.js';
 import { router as notesRouter } from './routes/notes.js';
 import { router as alertsRouter } from './routes/alerts.js';
@@ -50,6 +51,7 @@ app.use('/api/prescriptions', prescriptionsRouter);
 app.use('/api/invoices', invoicesRouter);
 app.use('/api/billing', billingRouter);
 app.use('/api/views', viewsRouter);
+app.use('/api/reports', reportsRouter);   // complex queries (HTA 4.2), read-only
 app.use('/api/vitals', vitalsRetentionRouter); // hourly summaries + retention (3.4); before /:nric below
 app.use('/api/vitals', vitalsRouter);
 app.use('/api', crudRouter);
@@ -60,6 +62,13 @@ app.use((error, req, res, _next) => {
   if (error?.code === '23P01' && error.constraint === 'appointments_doctor_slot_exclusion') {
     return res.status(409).json({ error: 'This doctor already has an appointment at that time.' });
   }
+  // HTA 2.5 exclusion constraints (db/indexes.sql)
+  if (error?.code === '23P01' && error.constraint === 'operations_room_clash') {
+    return res.status(409).json({ error: 'That operating room is already booked for an overlapping time.' });
+  }
+  if (error?.code === '23P01' && error.constraint === 'operations_surgeon_clash') {
+    return res.status(409).json({ error: 'That surgeon already has an operation at an overlapping time.' });
+  }
   // A delete blocked by rows that still point at the record (ON DELETE RESTRICT)
   if (error?.code === '23503' && req.method === 'DELETE') {
     const usedIn = /from table "(\w+)"/.exec(error.detail ?? '')?.[1];
@@ -68,7 +77,13 @@ app.use((error, req, res, _next) => {
   }
   if (error?.code === '23503') return res.status(409).json({ error: 'Referenced record does not exist' });
   if (error?.code === '23514' || error?.code === 'check_violation') {
-    return res.status(400).json({ error: error.message });
+    // Plain-language messages for CHECK constraints that need two fields (db/schema.sql)
+    const readable = {
+      chk_op_times: 'scheduled_end must be after scheduled_start',
+      chk_adm_datetime_order: 'datetime_out cannot be before datetime_in',
+      chk_appt_slot: 'scheduled_time must start on a 30-minute slot (e.g. 10:00 or 10:30)',
+    }[error.constraint];
+    return res.status(400).json({ error: readable ?? error.message });
   }
   // Bad input that reached PostgreSQL: answer 400 without echoing SQL details.
   const badInput = {

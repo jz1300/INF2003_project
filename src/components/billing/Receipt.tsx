@@ -21,7 +21,7 @@ export default function Receipt({ invoice }: { invoice: InvoiceDetail }) {
         <StatusBadge status={invoice.payment_status} />
       </div>
       <div className={styles.lines}><InvoiceLines invoice={invoice} /></div>
-      <InvoiceTotalsTable totals={totalsFromDetail(invoice)} />
+      <InvoiceTotalsTable totals={totalsFromDetail(invoice)} paid={invoice.amount_paid} />
       <Button variant="primary" onClick={() => window.print()}>Print receipt</Button>
     </section>
   );

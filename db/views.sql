@@ -85,6 +85,36 @@ SELECT invoice_id, admission_id, payment_status
 FROM invoices
 WHERE payment_status IN ('Unpaid', 'Partial');
 
+-- HTA 2.7: every invoice with its total (summed from the three line tables), what was paid and the balance.
+CREATE OR REPLACE VIEW v_invoice_balances AS
+SELECT
+    i.invoice_id, i.admission_id, a.nric, p.full_name, i.payment_status,
+    t.ward_charges, t.procedure_charges, t.pharmacy_charges,
+    t.ward_charges + t.procedure_charges + t.pharmacy_charges                  AS total_amount,
+    i.amount_paid,
+    t.ward_charges + t.procedure_charges + t.pharmacy_charges - i.amount_paid  AS balance
+FROM invoices i
+LEFT JOIN admissions a ON a.admission_id = i.admission_id
+LEFT JOIN patients   p ON p.nric = a.nric
+CROSS JOIN LATERAL (
+    SELECT (SELECT COALESCE(SUM(cost), 0) FROM invoicebeds          WHERE invoice_id = i.invoice_id) AS ward_charges,
+           (SELECT COALESCE(SUM(cost), 0) FROM invoiceoperations    WHERE invoice_id = i.invoice_id) AS procedure_charges,
+           (SELECT COALESCE(SUM(cost), 0) FROM invoiceprescriptions WHERE invoice_id = i.invoice_id) AS pharmacy_charges
+) t;
+
+-- HTA 2.7: each patient's outstanding balance across all their invoices (patients with any invoice).
+CREATE OR REPLACE VIEW v_patient_balances AS
+SELECT
+    nric, full_name,
+    COUNT(*)                                     AS invoices,
+    COUNT(*) FILTER (WHERE payment_status <> 'Paid') AS open_invoices,
+    SUM(total_amount)                            AS billed,
+    SUM(amount_paid)                             AS paid,
+    SUM(balance)                                 AS outstanding
+FROM v_invoice_balances
+WHERE nric IS NOT NULL
+GROUP BY nric, full_name;
+
 -- MATERIALIZED VIEWS
 
 CREATE MATERIALIZED VIEW IF NOT EXISTS mv_invoice_summary AS

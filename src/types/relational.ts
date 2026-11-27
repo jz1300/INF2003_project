@@ -26,6 +26,13 @@ export type TriageUrgency = 'low' | 'medium' | 'high' | 'critical';
 export type AppointmentStatus = 'Scheduled' | 'Completed' | 'Cancelled' | 'No-show';
 export type OperationStatus = 'Scheduled' | 'In Progress' | 'Completed' | 'Cancelled';
 export type PaymentStatus = 'Unpaid' | 'Partial' | 'Paid';
+export type Gender = 'Female' | 'Male' | 'Other';
+export type AppointmentType = 'New' | 'Follow-up' | 'Referral';   // Referral = from a polyclinic
+export type Urgency = TriageUrgency;
+
+export const GENDERS: Gender[] = ['Female', 'Male', 'Other'];
+export const APPOINTMENT_TYPES: AppointmentType[] = ['New', 'Follow-up', 'Referral'];
+export const URGENCIES: Urgency[] = ['low', 'medium', 'high', 'critical'];
 
 export const BLOOD_TYPES: BloodType[] = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
 export const OCCUPANCY_STATUSES: OccupancyStatus[] = ['Available', 'Occupied', 'Maintenance'];
@@ -41,8 +48,10 @@ export interface Patient {
   nric: string;                          // PK, CHAR(9)
   full_name: string;
   dob: ISODate;
+  gender: Gender | null;
   blood_type: BloodType | null;
   pre_existing_conditions: string | null;
+  archived_at: ISODateTime | null;       // set instead of deleting (HTA 2.1); null = active
 }
 
 /** wards */
@@ -52,6 +61,7 @@ export interface Ward {
   unit: number;
   ward_class: string;                    // VARCHAR(3), e.g. 'A', 'B1', 'B2', 'C'
   bed_capacity: number;
+  daily_rate: Money;                     // bed charge per day
 }
 
 /** doctors */
@@ -107,16 +117,21 @@ export interface Appointment {
   nric: string;                          // FK → patients
   doctor_id: number;                     // FK → doctors
   scheduled_time: ISODateTime;
+  appointment_type: AppointmentType;
+  urgency: Urgency;
   appointment_status: AppointmentStatus;
 }
 
-/** operations (no cost column: the price is set per invoice in invoiceoperations) */
+/** operations (cost = the procedure's price; the billed amount is stored per invoice in invoiceoperations) */
 export interface Operation {
   operation_id: number;                  // PK
   nric: string;                          // FK → patients
   doctor_id: number;                     // FK → doctors
   procedure_name: string;
   operating_room: string | null;
+  scheduled_start: ISODateTime;
+  scheduled_end: ISODateTime;            // after scheduled_start
+  cost: Money | null;
   operation_status: OperationStatus;
 }
 
@@ -125,14 +140,16 @@ export interface Invoice {
   invoice_id: number;                    // PK
   admission_id: number | null;           // FK → admissions
   payment_status: PaymentStatus;
+  amount_paid: Money;                    // money received so far (HTA 2.7)
 }
 
-/** prescriptions (no cost column: the price is set per invoice in invoiceprescriptions) */
+/** prescriptions (cost = the order's price; the billed amount is stored per invoice in invoiceprescriptions) */
 export interface Prescription {
   prescription_id: number;               // PK
   nric: string;                          // FK → patients
   doctor_id: number;                     // FK → doctors
   medication: string;
+  cost: Money | null;                    // price of the order
 }
 
 /* ---------- M:N relationship tables ---------- */
@@ -173,5 +190,5 @@ export interface DoctorWard {
 /* ---------- Form payloads (what the client POSTs) ---------- */
 // Same shape as the row minus the generated identity key.
 
-export type NewPatient = Patient;                       // nric is user-entered
-export type PatientUpdate = Omit<Patient, 'nric'>;
+export type NewPatient = Omit<Patient, 'archived_at'>;  // nric is user-entered
+export type PatientUpdate = Omit<Patient, 'nric' | 'archived_at'>;

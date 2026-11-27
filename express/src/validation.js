@@ -51,7 +51,8 @@ const timestamp = () => (v) => (typeof v === 'string' && TIMESTAMP_RE.test(v.tri
 
 const money = () => (v) => {
   const n = typeof v === 'string' && /^\d+(\.\d{1,2})?$/.test(v.trim()) ? Number(v) : v;
-  return typeof n === 'number' && Number.isFinite(n) && n >= 0 && n <= 99999999.99 && Math.round(n * 100) === n * 100
+  // At most 2 decimals. Compare with a tolerance: 18.4 * 100 is 1839.9999999999998 in floating point.
+  return typeof n === 'number' && Number.isFinite(n) && n >= 0 && n <= 99999999.99 && Math.abs(Math.round(n * 100) - n * 100) < 1e-6
     ? ok(n)
     : fail('must be an amount of 0 or more with at most 2 decimals');
 };
@@ -73,13 +74,14 @@ export const TABLE_RULES = {
       nric: nric(),
       full_name: text(100),
       dob: date({ notFuture: true }),
+      gender: nullable(oneOf(['Female', 'Male', 'Other'])),
       blood_type: nullable(oneOf(BLOOD_TYPES)),
       pre_existing_conditions: nullable(text(2000)),
     },
   },
   wards: {
-    required: ['floor', 'unit', 'ward_class', 'bed_capacity'],
-    fields: { floor: int(-5, 200), unit: int(0, 9999), ward_class: text(3), bed_capacity: int(0, 1000) },
+    required: ['floor', 'unit', 'ward_class', 'bed_capacity', 'daily_rate'],
+    fields: { floor: int(-5, 200), unit: int(0, 9999), ward_class: text(3), bed_capacity: int(0, 1000), daily_rate: money() },
   },
   doctors: {
     required: ['doctor_name'],
@@ -110,16 +112,21 @@ export const TABLE_RULES = {
       nric: nric(),
       doctor_id: id(),
       scheduled_time: timestamp(),
+      appointment_type: oneOf(['New', 'Follow-up', 'Referral']),
+      urgency: oneOf(['low', 'medium', 'high', 'critical']),
       appointment_status: oneOf(['Scheduled', 'Completed', 'Cancelled', 'No-show']),
     },
   },
   operations: {
-    required: ['nric', 'doctor_id', 'procedure_name'],
+    required: ['nric', 'doctor_id', 'procedure_name', 'scheduled_start', 'scheduled_end'],
     fields: {
       nric: nric(),
       doctor_id: id(),
       procedure_name: text(100),
       operating_room: nullable(text(20)),
+      scheduled_start: timestamp(),
+      scheduled_end: timestamp(),   // must be after scheduled_start (CHECK chk_op_times)
+      cost: nullable(money()),
       operation_status: oneOf(['Scheduled', 'In Progress', 'Completed', 'Cancelled']),
     },
   },
@@ -129,7 +136,7 @@ export const TABLE_RULES = {
   },
   prescriptions: {
     required: ['nric', 'doctor_id', 'medication'],
-    fields: { nric: nric(), doctor_id: id(), medication: text(100) },
+    fields: { nric: nric(), doctor_id: id(), medication: text(100), cost: nullable(money()) },
   },
   invoiceoperations: {
     required: ['invoice_id', 'operation_id'],
