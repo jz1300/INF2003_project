@@ -301,3 +301,4 @@ catch-all route that returns `dist/index.html`, so that refreshing `/patients/S0
 | Money shows `$NaN` or totals look like `0150.00` | NUMERIC is arriving as a string. Add the `setTypeParser(1700, …)` line |
 | Dates of birth are a day early | DATE is being converted to a timestamp. Add the `setTypeParser(1082, …)` line |
 | Status labels are grey and filters show nothing | Status values aren't the exact CHECK-constraint strings (`'Admitted'`, `'No-show'`, …) |
+| Vital data graphs for patients do not appear | Ensure that the command python timeseries\simulate_vitals.py is run in the main project root directory
